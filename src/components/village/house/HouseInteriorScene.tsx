@@ -11,8 +11,8 @@ import { HOUSE_SHOP_ITEMS } from '../../../config/houseConfig';
 import type { CurrencyBalance, HouseFurniturePose, HouseProgress, SproutColor } from '../../../models';
 import type { FurniturePlacement, OwnedShopItem } from '../../../features/shop/models/shopTypes';
 import { playHouseSound } from '../../../services/houseAudioService';
-import { applyFurnitureLayout } from '../../../services/houseLayoutService';
-import { addFurniturePlacement } from '../../../features/shop/services/furnitureService';
+import { applyFurnitureLayout, validateDecorWalkPaths } from '../../../services/houseLayoutService';
+import { addFurniturePlacement, placementsToInteriorProps } from '../../../features/shop/services/furnitureService';
 import { getShopItem } from '../../../features/shop/data/shopCatalog';
 import { DecorModePanel } from './DecorModePanel';
 
@@ -93,10 +93,21 @@ export function HouseInteriorScene({
     setSelectedPropId(null);
   };
 
+  const [decorWarning, setDecorWarning] = useState<string | null>(null);
+
   const closeDecor = (save: boolean) => {
     if (save) {
+      const shopProps = placementsToInteriorProps(draftPlacements);
+      const check = validateDecorWalkPaths(sceneConfig.props, draftLayout, shopProps);
+      if (!check.ok) {
+        setDecorWarning(check.message ?? 'This layout blocks walking paths.');
+        return;
+      }
+      setDecorWarning(null);
       onUpdateLayout?.(draftLayout);
       onUpdatePlacements?.(draftPlacements);
+    } else {
+      setDecorWarning(null);
     }
     setDecorMode(false);
     setSelectedPropId(null);
@@ -269,6 +280,11 @@ export function HouseInteriorScene({
             onClose={() => closeDecor(true)}
             onCancel={() => closeDecor(false)}
           />
+        )}
+        {decorMode && decorWarning && (
+          <div className="pointer-events-none absolute inset-x-3 bottom-28 z-30 rounded-2xl bg-amber-50/95 px-3 py-2 text-center text-xs font-medium text-amber-900 shadow-lg ring-1 ring-amber-200">
+            {decorWarning}
+          </div>
         )}
       </div>
 

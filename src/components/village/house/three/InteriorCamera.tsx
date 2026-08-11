@@ -2,12 +2,15 @@ import { useLayoutEffect, useMemo } from 'react';
 import { OrthographicCamera } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { getActiveCottageRoom } from '../../../../config/cottageRoomConfig';
 import { CAMERA_LOOK, CAMERA_POS } from './roomConstants';
 
-/** Frustum fit — room fills most of the mobile viewport as a miniature set. */
-export const SCENE_VIEW_WIDTH = 4.35;
-export const SCENE_VIEW_HEIGHT = 3.55;
-export const SCENE_VIEW_ZOOM = 1.18;
+const room = getActiveCottageRoom();
+
+/** Frustum fit — slightly zoomed out so more floor is readable on mobile. */
+export const SCENE_VIEW_WIDTH = room.sceneViewWidth;
+export const SCENE_VIEW_HEIGHT = room.sceneViewHeight;
+export const SCENE_VIEW_ZOOM = room.sceneViewZoom;
 
 function fitOrthoToScene(camera: THREE.OrthographicCamera, width: number, height: number) {
   camera.position.set(CAMERA_POS.x, CAMERA_POS.y, CAMERA_POS.z);
@@ -39,10 +42,6 @@ function fitOrthoToScene(camera: THREE.OrthographicCamera, width: number, height
   camera.updateProjectionMatrix();
 }
 
-/**
- * Orthographic camera sized in world units so the diorama fits the viewport.
- * `manual` prevents R3F from overwriting frustum with pixel dimensions.
- */
 export function InteriorCameraRig() {
   const lookAt = useMemo(
     () => new THREE.Vector3(CAMERA_LOOK.x, CAMERA_LOOK.y, CAMERA_LOOK.z),

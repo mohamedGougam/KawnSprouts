@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import type { InteriorSceneConfig } from '../../../../config/interiorSceneConfig';
+import type {
+  CollisionBox,
+  InteriorProp,
+  InteriorSceneConfig,
+} from '../../../../config/interiorSceneConfig';
 import type { HouseFurniturePose, SproutColor } from '../../../../models';
 import type { FurniturePlacement } from '../../../../features/shop/models/shopTypes';
 import {
@@ -21,6 +25,14 @@ import { CozyPropMesh } from './CozyPropMesh';
 import { InteriorCameraRig } from './InteriorCamera';
 import { clampWalkTarget } from './interiorCollision';
 import {
+  buildCollisionsFromProps,
+  buildInteriorNavGrid,
+  interactionPointFor,
+  resolveWalkTarget,
+  type NavPoint,
+  type WalkBounds,
+} from '../../../../services/interiorNavService';
+import {
   DIORAMA_FLOOR_D,
   DIORAMA_FLOOR_W,
   INTERIOR_CHARACTER_HEIGHT,
@@ -32,6 +44,80 @@ import {
 } from './roomConstants';
 import { playHouseSound } from '../../../../services/houseAudioService';
 import { VillageSproutMarker } from '../../VillageSproutMarker';
+
+const SHOW_INTERIOR_NAV_DEBUG =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).has('interiorDebug');
+
+const WALK_SPEED = 2.4;
+
+function InteriorNavDebug({
+  bounds,
+  collisions,
+  props,
+  pathRef,
+}: {
+  bounds: WalkBounds;
+  collisions: CollisionBox[];
+  props: InteriorProp[];
+  pathRef: MutableRefObject<NavPoint[]>;
+}) {
+  const grid = useMemo(() => buildInteriorNavGrid(bounds, collisions), [bounds, collisions]);
+  const [path, setPath] = useState<NavPoint[]>([]);
+
+  useFrame(() => {
+    const next = pathRef.current;
+    setPath((prev) => {
+      if (prev.length === next.length && prev.every((p, i) => p.x === next[i]?.x && p.z === next[i]?.z)) {
+        return prev;
+      }
+      return [...next];
+    });
+  });
+
+  return (
+    <group>
+      {grid.walkable.map((row, r) =>
+        row.map((ok, c) => {
+          if (!ok) return null;
+          const x = grid.originX + (c + 0.5) * grid.cellSize;
+          const z = grid.originZ + (r + 0.5) * grid.cellSize;
+          return (
+            <mesh key={`w-${c}-${r}`} position={[x, 0.04, z]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[grid.cellSize * 0.9, grid.cellSize * 0.9]} />
+              <meshBasicMaterial color="#22c55e" transparent opacity={0.22} depthWrite={false} />
+            </mesh>
+          );
+        }),
+      )}
+      {collisions.map((box) => (
+        <mesh key={`col-${box.id}`} position={[box.x, 0.06, box.z]}>
+          <boxGeometry args={[box.halfW * 2, 0.04, box.halfD * 2]} />
+          <meshBasicMaterial color="#ef4444" transparent opacity={0.4} depthWrite={false} />
+        </mesh>
+      ))}
+      {props
+        .filter((p) =>
+          ['bed', 'sofa', 'chair', 'door', 'lamp', 'window', 'table', 'nightstand'].includes(p.type),
+        )
+        .map((p) => {
+          const pt = interactionPointFor(p);
+          return (
+            <mesh key={`ix-${p.id}`} position={[pt.x, 0.08, pt.z]}>
+              <sphereGeometry args={[0.07, 10, 10]} />
+              <meshBasicMaterial color="#3b82f6" />
+            </mesh>
+          );
+        })}
+      {path.map((p, i) => (
+        <mesh key={`path-${i}`} position={[p.x, 0.09, p.z]}>
+          <sphereGeometry args={[0.055, 8, 8]} />
+          <meshBasicMaterial color="#fbbf24" />
+        </mesh>
+      ))}
+    </group>
+  );
+}
 
 export interface CozyHouseSceneProps {
   scene: InteriorSceneConfig;
@@ -68,11 +154,11 @@ function RoomLighting({ themeTime, lampOn }: { themeTime: 'day' | 'evening' | 'n
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
         shadow-camera-near={0.5}
-        shadow-camera-far={18}
-        shadow-camera-left={-4}
-        shadow-camera-right={4}
-        shadow-camera-top={4}
-        shadow-camera-bottom={-4}
+        shadow-camera-far={22}
+        shadow-camera-left={-5.5}
+        shadow-camera-right={5.5}
+        shadow-camera-top={5.5}
+        shadow-camera-bottom={-5.5}
         shadow-bias={-0.0008}
       />
       <directionalLight position={[2.5, 3.5, 3.5]} intensity={0.28} color="#ffd6c8" />
@@ -80,7 +166,7 @@ function RoomLighting({ themeTime, lampOn }: { themeTime: 'day' | 'evening' | 'n
       {/* Window-side fill */}
       <pointLight position={[-1.8, 1.4, -0.1]} intensity={themeTime === 'night' ? 0.08 : 0.35} color="#fde68a" distance={4} />
       {lampOn && (
-        <pointLight position={[-0.55, 0.95, -1.1]} intensity={0.75} color="#fbbf24" distance={3.2} decay={2} />
+        <pointLight position={[-0.9, 0.95, -1.55]} intensity={0.75} color="#fbbf24" distance={3.6} decay={2} />
       )}
     </>
   );
@@ -99,22 +185,35 @@ function PlayerCharacter({
   color,
   name,
   positionRef,
+  movingRef,
   hatOverlay,
   hatOffset,
 }: {
   color: SproutColor;
   name: string;
   positionRef: MutableRefObject<THREE.Vector3>;
+  movingRef: MutableRefObject<boolean>;
   hatOverlay?: string | null;
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
 }) {
   const groupRef = useRef<THREE.Group>(null);
+  const [labelOpacity, setLabelOpacity] = useState(1);
+  const [showLabel, setShowLabel] = useState(true);
+  const [isMoving, setIsMoving] = useState(false);
 
   useFrame(() => {
     if (groupRef.current) {
       groupRef.current.position.copy(positionRef.current);
-      groupRef.current.renderOrder = Math.round(positionRef.current.z * 100);
+      groupRef.current.renderOrder = Math.round(positionRef.current.z * 100) + 50;
+      // Subtle walk bob
+      groupRef.current.position.y = positionRef.current.y + (movingRef.current ? Math.sin(Date.now() * 0.012) * 0.02 : 0);
     }
+    const moving = movingRef.current;
+    setIsMoving((prev) => (prev === moving ? prev : moving));
+    setLabelOpacity((prev) => {
+      const next = moving ? Math.max(0.12, prev - 0.08) : Math.min(1, prev + 0.06);
+      return Math.abs(next - prev) < 0.01 ? prev : next;
+    });
   });
 
   return (
@@ -125,23 +224,34 @@ function PlayerCharacter({
         position={[0, INTERIOR_CHARACTER_HEIGHT, 0]}
         distanceFactor={INTERIOR_MARKER_DISTANCE}
         style={{ pointerEvents: 'none' }}
-        zIndexRange={[100, 0]}
+        zIndexRange={[40, 0]}
         transform
         sprite
+        occlude
       >
-        <VillageSproutMarker
-          color={color}
-          name={name}
-          isPlayer
-          position={{ x: 0, y: 0 }}
-          onTap={() => {}}
-          embedded
-          animate={false}
-          labelScale={0.48}
-          interiorScale={INTERIOR_MARKER_SCALE}
-          hatOverlay={hatOverlay}
-          hatOffset={hatOffset}
-        />
+        <button
+          type="button"
+          className="pointer-events-auto border-0 bg-transparent p-0"
+          onClick={() => setShowLabel(true)}
+          aria-label={name}
+        >
+          <VillageSproutMarker
+            color={color}
+            name={name}
+            isPlayer
+            position={{ x: 0, y: 0 }}
+            onTap={() => setShowLabel(true)}
+            embedded
+            animate={isMoving}
+            labelScale={0.34}
+            interiorScale={INTERIOR_MARKER_SCALE}
+            hatOverlay={hatOverlay}
+            hatOffset={hatOffset}
+            compactLabel
+            labelOpacity={labelOpacity}
+            showLabel={showLabel && labelOpacity > 0.2}
+          />
+        </button>
       </Html>
     </group>
   );
@@ -161,7 +271,7 @@ function ResidentCharacter({
   useFrame(() => {
     if (groupRef.current) {
       groupRef.current.position.copy(positionRef.current);
-      groupRef.current.renderOrder = Math.round(positionRef.current.z * 100);
+      groupRef.current.renderOrder = Math.round(positionRef.current.z * 100) + 50;
     }
   });
 
@@ -178,10 +288,10 @@ function ResidentCharacter({
       >
         <div
           className="flex flex-col items-center"
-          style={{ transform: `scale(${INTERIOR_MARKER_SCALE})`, transformOrigin: 'center bottom' }}
+          style={{ transform: `scale(${INTERIOR_MARKER_SCALE * 0.92})`, transformOrigin: 'center bottom' }}
         >
-          <span className="text-xl drop-shadow-lg">{emoji}</span>
-          <span className="mt-0.5 rounded-full bg-amber-100/95 px-2 py-0.5 text-[9px] font-semibold text-amber-900 shadow">
+          <span className="text-lg drop-shadow-lg">{emoji}</span>
+          <span className="mt-0.5 rounded-full bg-amber-100/90 px-1.5 py-0 text-[7px] font-semibold text-amber-900 shadow">
             {name}
           </span>
         </div>
@@ -213,6 +323,10 @@ function SceneContent({
   const [lampOn, setLampOn] = useState(theme !== 'day');
   const playerPos = useRef(new THREE.Vector3(scene.playerStart.x, 0.02, scene.playerStart.z));
   const targetPos = useRef(new THREE.Vector3(scene.playerStart.x, 0.02, scene.playerStart.z));
+  const pathRef = useRef<NavPoint[]>([]);
+  const pathIndexRef = useRef(0);
+  const movingRef = useRef(false);
+  const pendingActionRef = useRef<(() => void) | null>(null);
   const npcPos = useRef(new THREE.Vector3(scene.npcStart.x, 0.02, scene.npcStart.z));
   const stepRef = useRef(0);
   const draggingId = useRef<string | null>(null);
@@ -241,6 +355,36 @@ function SceneContent({
   const allProps = useMemo(() => [...renderProps, ...shopProps], [renderProps, shopProps]);
   const allPropsRef = useRef(allProps);
   allPropsRef.current = allProps;
+
+  const liveCollisions = useMemo(
+    () => buildCollisionsFromProps(allProps),
+    [allProps],
+  );
+  const liveCollisionsRef = useRef(liveCollisions);
+  liveCollisionsRef.current = liveCollisions;
+
+  const beginWalkTo = (goal: NavPoint, onArrive?: () => void) => {
+    const from = { x: playerPos.current.x, z: playerPos.current.z };
+    const resolved = resolveWalkTarget(from, goal, scene.walkBounds, liveCollisionsRef.current);
+    if (!resolved) {
+      const clamped = clampWalkTarget(
+        goal.x,
+        goal.z,
+        scene.walkBounds,
+        liveCollisionsRef.current,
+      );
+      pathRef.current = [clamped];
+      pathIndexRef.current = 0;
+      targetPos.current.set(clamped.x, 0.02, clamped.z);
+    } else {
+      pathRef.current = resolved.path.length > 1 ? resolved.path.slice(1) : resolved.path;
+      pathIndexRef.current = 0;
+      const first = pathRef.current[0] ?? resolved.goal;
+      targetPos.current.set(first.x, 0.02, first.z);
+    }
+    pendingActionRef.current = onArrive ?? null;
+    movingRef.current = true;
+  };
 
   const moveSelectedTo = (x: number, z: number) => {
     const id = draggingId.current ?? selectedPropId;
@@ -276,13 +420,32 @@ function SceneContent({
       }
       return;
     }
-    if (decorMode) return;
-    playerPos.current.lerp(targetPos.current, 1 - Math.exp(-8 * delta));
-    if (playerPos.current.distanceTo(targetPos.current) > 0.05) {
+    if (decorMode) {
+      movingRef.current = false;
+      return;
+    }
+
+    const dist = playerPos.current.distanceTo(targetPos.current);
+    if (dist > 0.04) {
+      movingRef.current = true;
+      const step = Math.min(1, WALK_SPEED * delta / Math.max(dist, 0.0001));
+      playerPos.current.lerp(targetPos.current, step);
       stepRef.current += delta;
       if (stepRef.current > 0.28) {
         stepRef.current = 0;
         playHouseSound('footstep', 0.07);
+      }
+    } else if (pathIndexRef.current < pathRef.current.length - 1) {
+      pathIndexRef.current += 1;
+      const next = pathRef.current[pathIndexRef.current];
+      targetPos.current.set(next.x, 0.02, next.z);
+      movingRef.current = true;
+    } else {
+      movingRef.current = false;
+      if (pendingActionRef.current) {
+        const action = pendingActionRef.current;
+        pendingActionRef.current = null;
+        action();
       }
     }
   });
@@ -325,8 +488,16 @@ function SceneContent({
     }
     if (!interactive) return;
     e.stopPropagation();
-    const next = clampWalkTarget(e.point.x, e.point.z, scene.walkBounds, scene.collisions);
-    targetPos.current.set(next.x, 0.02, next.z);
+    beginWalkTo({ x: e.point.x, z: e.point.z });
+  };
+
+  const handlePropInteract = (propId: string, onArrive?: () => void) => {
+    const prop = allPropsRef.current.find((p) => p.id === propId);
+    if (!prop) {
+      onArrive?.();
+      return;
+    }
+    beginWalkTo(interactionPointFor(prop), onArrive);
   };
 
   const beginDrag = (id: string, e: ThreeEvent<PointerEvent>) => {
@@ -371,28 +542,43 @@ function SceneContent({
       </mesh>
 
       {decorMode && (
-        <gridHelper args={[3.6, 18, '#a7f3d0', '#d1fae5']} position={[0, 0.03, 0]} />
+        <gridHelper args={[5.0, 25, '#a7f3d0', '#d1fae5']} position={[0, 0.03, 0]} />
+      )}
+
+      {SHOW_INTERIOR_NAV_DEBUG && (
+        <InteriorNavDebug
+          bounds={scene.walkBounds}
+          collisions={liveCollisions}
+          props={allProps}
+          pathRef={pathRef}
+        />
       )}
 
       {allProps.map((prop) => {
         const movable = decorMode && isMovableProp(prop);
         return (
-          <CozyPropMesh
-            key={prop.id}
-            prop={prop}
-            theme={scene.theme}
-            lampOn={lampOn}
-            ownedItemIds={ownedItemIds}
-            decorMode={decorMode}
-            selected={selectedPropId === prop.id}
-            movable={movable}
-            onDecorSelect={(id) => onSelectProp?.(id)}
-            onDecorPointerDown={(id, e) => {
-              beginDrag(id, e);
-            }}
-            onLampToggle={() => setLampOn((v) => !v)}
-            onDoorExit={prop.type === 'door' ? onDoorExit : undefined}
-          />
+          <group key={prop.id} renderOrder={Math.round(prop.z * 100)}>
+            <CozyPropMesh
+              prop={prop}
+              theme={scene.theme}
+              lampOn={lampOn}
+              ownedItemIds={ownedItemIds}
+              decorMode={decorMode}
+              selected={selectedPropId === prop.id}
+              movable={movable}
+              onDecorSelect={(id) => onSelectProp?.(id)}
+              onDecorPointerDown={(id, e) => {
+                beginDrag(id, e);
+              }}
+              onLampToggle={() => setLampOn((v) => !v)}
+              onDoorExit={onDoorExit}
+              onInteract={
+                !decorMode && interactive
+                  ? (afterArrive) => handlePropInteract(prop.id, afterArrive)
+                  : undefined
+              }
+            />
+          </group>
         );
       })}
 
@@ -401,7 +587,13 @@ function SceneContent({
           position={[-2.05, 1.25, -0.15]}
           onClick={(e) => {
             e.stopPropagation();
-            if (!decorMode) playHouseSound('wind-window');
+            if (decorMode || !interactive) return;
+            const win = allPropsRef.current.find((p) => p.type === 'window');
+            if (!win) {
+              playHouseSound('wind-window');
+              return;
+            }
+            handlePropInteract(win.id, () => playHouseSound('wind-window'));
           }}
         >
           <sphereGeometry args={[0.35, 8, 8]} />
@@ -415,6 +607,7 @@ function SceneContent({
             color={sproutColor}
             name={sproutName}
             positionRef={playerPos}
+            movingRef={movingRef}
             hatOverlay={hatOverlay}
             hatOffset={hatOffset}
           />

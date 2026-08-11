@@ -1,5 +1,7 @@
 import type { InteriorProp, InteriorPropType } from '../config/interiorSceneConfig';
 import type { HouseFurniturePose } from '../models';
+import { getActiveCottageRoom } from '../config/cottageRoomConfig';
+import { validateRoomWalkability } from './interiorNavService';
 
 /** Floor / freestanding props players can drag in decorate mode */
 export const MOVABLE_PROP_TYPES: ReadonlySet<InteriorPropType> = new Set([
@@ -42,10 +44,12 @@ export function applyFurnitureLayout(
   return props.map((prop) => {
     const pose = byId.get(prop.id);
     if (!pose) return prop;
+    // Migrate older smaller-room saves into current walk bounds
+    const clamped = clampFurniturePosition(pose.x, pose.z);
     return {
       ...prop,
-      x: pose.x,
-      z: pose.z,
+      x: clamped.x,
+      z: clamped.z,
       rotation: pose.rotation ?? prop.rotation,
     };
   });
@@ -74,7 +78,7 @@ export function rotateFurniturePose(
   if (existing) {
     return layout.map((p) => (p.propId === propId ? { ...p, rotation } : p));
   }
-  return layout; // need x,z — caller should upsert with known position
+  return layout;
 }
 
 export function rotateFurniturePoseAt(
@@ -85,22 +89,22 @@ export function rotateFurniturePoseAt(
   currentRotation = 0,
   delta = Math.PI / 2,
 ): HouseFurniturePose[] {
-  const rotation = ((currentRotation + delta) % (Math.PI * 2));
+  const rotation = (currentRotation + delta) % (Math.PI * 2);
   return upsertFurniturePose(layout, propId, x, z, rotation);
 }
 
-const BOUNDS = { minX: -1.85, maxX: 1.85, minZ: -1.55, maxZ: 1.65 };
-const DOOR = { x: 1.55, z: 1.15, r: 0.5 };
-
 export function clampFurniturePosition(x: number, z: number): { x: number; z: number; valid: boolean } {
+  const room = getActiveCottageRoom();
+  const BOUNDS = room.walkBounds;
+  const DOOR = room.door;
   let nx = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, x));
   let nz = Math.max(BOUNDS.minZ, Math.min(BOUNDS.maxZ, z));
   let valid = true;
-  if (Math.hypot(nx - DOOR.x, nz - DOOR.z) < DOOR.r) {
+  if (Math.hypot(nx - DOOR.x, nz - DOOR.z) < DOOR.clearRadius) {
     valid = false;
     const ang = Math.atan2(nz - DOOR.z, nx - DOOR.x);
-    nx = DOOR.x + Math.cos(ang) * DOOR.r;
-    nz = DOOR.z + Math.sin(ang) * DOOR.r;
+    nx = DOOR.x + Math.cos(ang) * DOOR.clearRadius;
+    nz = DOOR.z + Math.sin(ang) * DOOR.clearRadius;
     nx = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, nx));
     nz = Math.max(BOUNDS.minZ, Math.min(BOUNDS.maxZ, nz));
   }
@@ -113,4 +117,14 @@ export function snapFurniturePosition(x: number, z: number, step = 0.2): { x: nu
     z: Math.round(z / step) * step,
   };
   return clampFurniturePosition(snapped.x, snapped.z);
+}
+
+/** Before saving decor: ensure door → center (and key furniture) stay reachable. */
+export function validateDecorWalkPaths(
+  baseProps: InteriorProp[],
+  layout: HouseFurniturePose[],
+  extraProps: InteriorProp[] = [],
+): { ok: boolean; message?: string } {
+  const props = [...applyFurnitureLayout(baseProps, layout), ...extraProps];
+  return validateRoomWalkability(props);
 }

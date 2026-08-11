@@ -146,6 +146,8 @@ interface CozyPropMeshProps {
   movable?: boolean;
   onDecorSelect?: (propId: string) => void;
   onDecorPointerDown?: (propId: string, e: ThreeEvent<PointerEvent>) => void;
+  /** Walk to prop first, then run the arrived callback (sound/action). */
+  onInteract?: (afterArrive: () => void) => void;
 }
 
 export function CozyPropMesh({
@@ -160,6 +162,7 @@ export function CozyPropMesh({
   movable = false,
   onDecorSelect,
   onDecorPointerDown,
+  onInteract,
 }: CozyPropMeshProps) {
   const animRef = useRef(0);
   const ref = useRef<THREE.Group>(null);
@@ -189,9 +192,16 @@ export function CozyPropMesh({
       }
       return;
     }
-    if (sound) playPropSound(sound);
-    bump();
-    fn?.();
+    const afterArrive = () => {
+      if (sound) playPropSound(sound);
+      bump();
+      fn?.();
+    };
+    if (onInteract) {
+      onInteract(afterArrive);
+      return;
+    }
+    afterArrive();
   };
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {

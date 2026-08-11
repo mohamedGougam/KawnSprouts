@@ -23,6 +23,12 @@ interface VillageSproutMarkerProps {
   /** World sprite scale — use below 1 while moving */
   motionScale?: number;
   onTapSound?: () => void;
+  /** Compact indoor name pill */
+  compactLabel?: boolean;
+  /** 0–1 label opacity (fade while walking) */
+  labelOpacity?: number;
+  /** Hide name until tapped / always show when false */
+  showLabel?: boolean;
 }
 
 const BICYCLE_COLORS: Record<string, { frame: string; accent: string }> = {
@@ -77,6 +83,9 @@ export function VillageSproutMarker({
   bicycleVariant = null,
   motionScale = 1,
   onTapSound,
+  compactLabel = false,
+  labelOpacity = 1,
+  showLabel = true,
 }: VillageSproutMarkerProps) {
   const colors = SPROUT_COLOR_MAP[color] ?? SPROUT_COLOR_MAP.mint;
   const isSad = emotion === 'sad' || emotion === 'thirsty';
@@ -104,9 +113,14 @@ export function VillageSproutMarker({
       transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
       aria-label={`${name}${isPlayer ? ariaYourKawniee() : ''}`}
     >
-      {isPlayer && (
-        <ZoomLabel labelScale={labelScale}>
-          <span className="mb-0.5 inline-block rounded-full bg-white/90 px-2 py-0.5 font-semibold text-mint-600 shadow-sm">
+      {isPlayer && showLabel && (
+        <ZoomLabel labelScale={compactLabel ? Math.min(labelScale, 0.38) : labelScale}>
+          <span
+            className={`mb-0.5 inline-block rounded-full bg-white/90 font-semibold text-mint-600 shadow-sm ${
+              compactLabel ? 'px-1.5 py-0 text-[8px]' : 'px-2 py-0.5'
+            }`}
+            style={{ opacity: labelOpacity }}
+          >
             {name}
           </span>
         </ZoomLabel>

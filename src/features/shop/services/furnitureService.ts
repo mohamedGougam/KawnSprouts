@@ -2,6 +2,7 @@ import type { InteriorProp, InteriorPropType } from '../../../config/interiorSce
 import type { FurniturePlacement } from '../models/shopTypes';
 import { getShopItem } from '../data/shopCatalog';
 import { generateId } from '../../../utils/gameUtils';
+import { getActiveCottageRoom } from '../../../config/cottageRoomConfig';
 
 const FURNITURE_PROP_MAP: Record<string, InteriorPropType> = {
   bed: 'bed',
@@ -33,14 +34,14 @@ export function placementsToInteriorProps(placements: FurniturePlacement[]): Int
   });
 }
 
-/** Default placement slots for player house (world units) — avoid door & bed */
+/** Default placement slots for player house — open-center friendly */
 export const PLACEMENT_SLOTS: { x: number; z: number; label: string }[] = [
-  { x: -0.9, z: 0.55, label: 'Near plants' },
-  { x: 0.55, z: 0.95, label: 'Living corner' },
-  { x: 1.05, z: -0.45, label: 'By cabinet' },
-  { x: -0.25, z: -1.15, label: 'Back wall' },
-  { x: 0.75, z: -1.2, label: 'Shelf side' },
-  { x: -1.5, z: 0.35, label: 'Sleep side' },
+  { x: -1.6, z: 0.7, label: 'Near plants' },
+  { x: 0.35, z: 1.15, label: 'Living corner' },
+  { x: 1.55, z: -0.15, label: 'By cabinet' },
+  { x: -0.35, z: -1.55, label: 'Back wall' },
+  { x: 1.15, z: -1.0, label: 'Shelf side' },
+  { x: -1.7, z: 0.15, label: 'Sleep side' },
 ];
 
 export function addFurniturePlacement(
@@ -71,14 +72,18 @@ export function moveFurniturePlacement(
   x: number,
   z: number,
 ): FurniturePlacement[] {
+  const room = getActiveCottageRoom();
   const snapped = {
     x: snapToGrid(x),
     z: snapToGrid(z),
   };
-  if (snapped.x < -1.85 || snapped.x > 1.85 || snapped.z < -1.55 || snapped.z > 1.65) {
+  const b = room.walkBounds;
+  if (snapped.x < b.minX || snapped.x > b.maxX || snapped.z < b.minZ || snapped.z > b.maxZ) {
     return placements;
   }
-  if (Math.hypot(snapped.x - 1.55, snapped.z - 1.15) < 0.5) return placements;
+  if (Math.hypot(snapped.x - room.door.x, snapped.z - room.door.z) < room.door.clearRadius) {
+    return placements;
+  }
   if (!validatePlacement(placements, snapped.x, snapped.z, id)) return placements;
   return placements.map((p) => (p.id === id ? { ...p, x: snapped.x, z: snapped.z } : p));
 }
@@ -90,14 +95,16 @@ export function dragFurniturePlacement(
   x: number,
   z: number,
 ): FurniturePlacement[] {
+  const room = getActiveCottageRoom();
+  const b = room.walkBounds;
   let nx = snapToGrid(x);
   let nz = snapToGrid(z);
-  nx = Math.max(-1.85, Math.min(1.85, nx));
-  nz = Math.max(-1.55, Math.min(1.65, nz));
-  if (Math.hypot(nx - 1.55, nz - 1.15) < 0.5) {
-    const ang = Math.atan2(nz - 1.15, nx - 1.55);
-    nx = 1.55 + Math.cos(ang) * 0.5;
-    nz = 1.15 + Math.sin(ang) * 0.5;
+  nx = Math.max(b.minX, Math.min(b.maxX, nx));
+  nz = Math.max(b.minZ, Math.min(b.maxZ, nz));
+  if (Math.hypot(nx - room.door.x, nz - room.door.z) < room.door.clearRadius) {
+    const ang = Math.atan2(nz - room.door.z, nx - room.door.x);
+    nx = room.door.x + Math.cos(ang) * room.door.clearRadius;
+    nz = room.door.z + Math.sin(ang) * room.door.clearRadius;
   }
   return placements.map((p) => (p.id === id ? { ...p, x: nx, z: nz } : p));
 }

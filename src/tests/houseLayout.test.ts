@@ -9,7 +9,7 @@ import type { InteriorProp } from '../config/interiorSceneConfig';
 
 describe('houseLayoutService', () => {
   const bed: InteriorProp = { id: 'bed', type: 'bed', x: -1.35, y: 0, z: -0.85 };
-  const door: InteriorProp = { id: 'door', type: 'door', x: 1.55, y: 0, z: 1.15 };
+  const door: InteriorProp = { id: 'door', type: 'door', x: 1.95, y: 0, z: 1.45 };
 
   it('marks floor furniture as movable but not the door', () => {
     expect(isMovableProp(bed)).toBe(true);
