@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
@@ -148,6 +148,11 @@ interface CozyPropMeshProps {
   onDecorPointerDown?: (propId: string, e: ThreeEvent<PointerEvent>) => void;
   /** Walk to prop first, then run the arrived callback (sound/action). */
   onInteract?: (afterArrive: () => void) => void;
+  breeze?: number;
+  nightstandOpen?: boolean;
+  cabinetOpen?: boolean;
+  doorAjar?: boolean;
+  sittingOnBed?: boolean;
 }
 
 export function CozyPropMesh({
@@ -163,6 +168,11 @@ export function CozyPropMesh({
   onDecorSelect,
   onDecorPointerDown,
   onInteract,
+  breeze = 0,
+  nightstandOpen = false,
+  cabinetOpen = false,
+  doorAjar = false,
+  sittingOnBed = false,
 }: CozyPropMeshProps) {
   const animRef = useRef(0);
   const ref = useRef<THREE.Group>(null);
@@ -214,39 +224,17 @@ export function CozyPropMesh({
   if (prop.type === 'lamp') {
     const starGlow = ownedItemIds.includes('star-lantern');
     return (
-      <group
-        ref={ref}
-        position={[prop.x, prop.y, prop.z]}
+      <LampMesh
+        groupRef={ref}
+        prop={prop}
+        theme={theme}
+        lampOn={lampOn}
+        starGlow={starGlow}
         scale={s}
+        selected={selected}
         onPointerDown={handlePointerDown}
-      >
-        <mesh visible={false} onClick={(e) => click(e, 'chime-soft', onLampToggle)}>
-          <sphereGeometry args={[0.42, 10, 10]} />
-        </mesh>
-        {selected && (
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-            <ringGeometry args={[0.22, 0.32, 24]} />
-            <meshBasicMaterial color="#34d399" transparent opacity={0.85} depthWrite={false} />
-          </mesh>
-        )}
-        <mesh position={[0, 0.08, 0]} castShadow onClick={(e) => click(e, 'chime-soft', onLampToggle)}>
-          <cylinderGeometry args={[0.16, 0.2, 0.22, 16]} />
-          <meshStandardMaterial
-            color="#fef3c7"
-            emissive="#fbbf24"
-            emissiveIntensity={lampOn ? (starGlow ? 1.15 : 0.75) : starGlow ? 0.4 : 0.18}
-            roughness={0.85}
-          />
-        </mesh>
-        <mesh position={[0, -0.12, 0]} castShadow>
-          <cylinderGeometry args={[0.035, 0.045, 0.28, 8]} />
-          <meshStandardMaterial color={theme.trimColor} />
-        </mesh>
-        <mesh position={[0, -0.28, 0]} castShadow>
-          <cylinderGeometry args={[0.1, 0.11, 0.06, 12]} />
-          <meshStandardMaterial color={theme.trimColor} />
-        </mesh>
-      </group>
+        onToggle={(e) => click(e, 'chime-soft', onLampToggle)}
+      />
     );
   }
 
@@ -283,6 +271,11 @@ export function CozyPropMesh({
         ownedItemIds={ownedItemIds}
         onClick={click}
         onDoorExit={onDoorExit}
+        breeze={breeze}
+        nightstandOpen={nightstandOpen}
+        cabinetOpen={cabinetOpen}
+        doorAjar={doorAjar}
+        sittingOnBed={sittingOnBed}
       />
     </group>
   );
@@ -297,12 +290,88 @@ function SoftShadowDisc({ radius = 0.35, opacity = 0.18 }: { radius?: number; op
   );
 }
 
+function LampMesh({
+  groupRef,
+  prop,
+  theme,
+  lampOn,
+  starGlow,
+  scale,
+  selected,
+  onPointerDown,
+  onToggle,
+}: {
+  groupRef: RefObject<THREE.Group | null>;
+  prop: InteriorProp;
+  theme: InteriorTheme;
+  lampOn: boolean;
+  starGlow: boolean;
+  scale: number;
+  selected: boolean;
+  onPointerDown: (e: ThreeEvent<PointerEvent>) => void;
+  onToggle: (e: ThreeEvent<MouseEvent>) => void;
+}) {
+  const shadeRef = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    if (!shadeRef.current) return;
+    const mat = shadeRef.current.material as THREE.MeshStandardMaterial;
+    const base = lampOn ? (starGlow ? 1.05 : 0.7) : starGlow ? 0.35 : 0.15;
+    mat.emissiveIntensity = lampOn ? base + Math.sin(clock.elapsedTime * 2.2) * 0.08 : base;
+  });
+  return (
+    <group
+      ref={groupRef}
+      position={[prop.x, prop.y, prop.z]}
+      scale={scale}
+      onPointerDown={onPointerDown}
+    >
+      <mesh visible={false} onClick={onToggle}>
+        <sphereGeometry args={[0.42, 10, 10]} />
+      </mesh>
+      {selected && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+          <ringGeometry args={[0.22, 0.32, 24]} />
+          <meshBasicMaterial color="#34d399" transparent opacity={0.85} depthWrite={false} />
+        </mesh>
+      )}
+      <mesh ref={shadeRef} position={[0, 0.08, 0]} castShadow onClick={onToggle}>
+        <cylinderGeometry args={[0.16, 0.2, 0.22, 16]} />
+        <meshStandardMaterial
+          color="#fef3c7"
+          emissive="#fbbf24"
+          emissiveIntensity={lampOn ? (starGlow ? 1.15 : 0.75) : starGlow ? 0.4 : 0.18}
+          roughness={0.85}
+        />
+      </mesh>
+      {lampOn && (
+        <mesh position={[0, 0.08, 0]}>
+          <sphereGeometry args={[0.28, 12, 12]} />
+          <meshBasicMaterial color="#fde68a" transparent opacity={0.12} depthWrite={false} />
+        </mesh>
+      )}
+      <mesh position={[0, -0.12, 0]} castShadow>
+        <cylinderGeometry args={[0.035, 0.045, 0.28, 8]} />
+        <meshStandardMaterial color={theme.trimColor} />
+      </mesh>
+      <mesh position={[0, -0.28, 0]} castShadow>
+        <cylinderGeometry args={[0.1, 0.11, 0.06, 12]} />
+        <meshStandardMaterial color={theme.trimColor} />
+      </mesh>
+    </group>
+  );
+}
+
 function PropShape({
   prop,
   theme,
   onClick,
   onDoorExit,
   ownedItemIds = [],
+  breeze = 0,
+  nightstandOpen = false,
+  cabinetOpen = false,
+  doorAjar = false,
+  sittingOnBed = false,
 }: {
   prop: InteriorProp;
   theme: InteriorTheme;
@@ -310,6 +379,11 @@ function PropShape({
   ownedItemIds?: string[];
   onClick: (e: ThreeEvent<MouseEvent>, sound?: HouseSoundType, fn?: () => void) => void;
   onDoorExit?: () => void;
+  breeze?: number;
+  nightstandOpen?: boolean;
+  cabinetOpen?: boolean;
+  doorAjar?: boolean;
+  sittingOnBed?: boolean;
 }) {
   const owned = (id: string) => hasHouseOwnedItem(ownedItemIds, id);
   const wood = <meshStandardMaterial color={theme.trimColor} roughness={0.78} />;
@@ -321,21 +395,13 @@ function PropShape({
     case 'bed': {
       const fabricColor = owned('bed-sheets') ? '#bfdbfe' : theme.fabricColor;
       return (
-        <group onClick={(e) => onClick(e, 'cushion')}>
-          <SoftShadowDisc radius={0.72} opacity={0.2} />
-          <RoundedBox args={[1.45, 0.22, 0.95]} radius={0.1} position={[0, 0.14, 0]} castShadow>
-            {wood}
-          </RoundedBox>
-          <RoundedBox args={[1.35, 0.28, 0.88]} radius={0.12} position={[0, 0.32, 0]} castShadow>
-            <meshStandardMaterial color={fabricColor} roughness={0.92} />
-          </RoundedBox>
-          <RoundedBox args={[0.38, 0.28, 0.78]} radius={0.1} position={[-0.48, 0.48, 0]} castShadow>
-            <meshStandardMaterial color="#fff8f0" roughness={0.95} />
-          </RoundedBox>
-          <RoundedBox args={[0.95, 0.1, 0.72]} radius={0.06} position={[0.15, 0.48, 0.05]} castShadow>
-            <meshStandardMaterial color={fabric2} roughness={0.95} />
-          </RoundedBox>
-        </group>
+        <BedProp
+          wood={wood}
+          fabricColor={fabricColor}
+          fabric2={fabric2}
+          sitting={sittingOnBed}
+          onClick={(e) => onClick(e, 'cushion')}
+        />
       );
     }
     case 'sofa':
@@ -369,9 +435,20 @@ function PropShape({
           <RoundedBox args={[0.42, 0.42, 0.38]} radius={0.08} position={[0, 0.24, 0]} castShadow>
             {woodLight}
           </RoundedBox>
-          <RoundedBox args={[0.28, 0.06, 0.08]} radius={0.02} position={[0, 0.22, 0.2]} castShadow>
-            <meshStandardMaterial color={theme.accentColor} />
-          </RoundedBox>
+          <group position={[0, 0.2, nightstandOpen ? 0.16 : 0.02]}>
+            <RoundedBox args={[0.34, 0.12, 0.28]} radius={0.03} castShadow>
+              <meshStandardMaterial color="#c4a484" roughness={0.82} />
+            </RoundedBox>
+            <RoundedBox args={[0.22, 0.04, 0.06]} radius={0.015} position={[0, 0, 0.16]} castShadow>
+              <meshStandardMaterial color={theme.accentColor} />
+            </RoundedBox>
+            {nightstandOpen && (
+              <mesh position={[0, 0.02, 0.02]}>
+                <boxGeometry args={[0.1, 0.03, 0.08]} />
+                <meshStandardMaterial color="#f9a8d4" />
+              </mesh>
+            )}
+          </group>
         </group>
       );
     case 'rug':
@@ -447,77 +524,39 @@ function PropShape({
           <RoundedBox args={[0.62, 0.95, 0.42]} radius={0.1} position={[0, 0.48, 0]} castShadow>
             {woodLight}
           </RoundedBox>
+          <group position={[0, 0.32, cabinetOpen ? 0.18 : 0.02]}>
+            <RoundedBox args={[0.5, 0.26, 0.28]} radius={0.04} castShadow>
+              <meshStandardMaterial color={fabric2} roughness={0.85} />
+            </RoundedBox>
+            <mesh position={[0, 0, 0.16]}>
+              <sphereGeometry args={[0.035, 10, 10]} />
+              <meshStandardMaterial color="#fbbf24" metalness={0.35} roughness={0.4} />
+            </mesh>
+            {cabinetOpen && (
+              <mesh position={[0.08, 0.02, 0]}>
+                <boxGeometry args={[0.08, 0.1, 0.06]} />
+                <meshStandardMaterial color="#86efac" />
+              </mesh>
+            )}
+          </group>
           <RoundedBox args={[0.5, 0.28, 0.08]} radius={0.04} position={[0, 0.68, 0.2]} castShadow>
             <meshStandardMaterial color={theme.accentColor} roughness={0.85} />
           </RoundedBox>
-          <RoundedBox args={[0.5, 0.28, 0.08]} radius={0.04} position={[0, 0.32, 0.2]} castShadow>
-            <meshStandardMaterial color={fabric2} roughness={0.85} />
-          </RoundedBox>
           <mesh position={[0, 0.68, 0.26]}>
-            <sphereGeometry args={[0.035, 10, 10]} />
-            <meshStandardMaterial color="#fbbf24" metalness={0.35} roughness={0.4} />
-          </mesh>
-          <mesh position={[0, 0.32, 0.26]}>
             <sphereGeometry args={[0.035, 10, 10]} />
             <meshStandardMaterial color="#fbbf24" metalness={0.35} roughness={0.4} />
           </mesh>
         </group>
       );
     case 'teacup':
-      return (
-        <group onClick={(e) => onClick(e, 'steam')}>
-          <mesh castShadow>
-            <cylinderGeometry args={[0.07, 0.055, 0.09, 12]} />
-            <meshStandardMaterial color="#fff8f0" roughness={0.55} />
-          </mesh>
-          <mesh position={[0, 0.06, 0]}>
-            <cylinderGeometry args={[0.055, 0.055, 0.02, 12]} />
-            <meshStandardMaterial color="#c4a484" roughness={0.7} />
-          </mesh>
-          {/* Soft steam hint */}
-          <mesh position={[0, 0.14, 0]}>
-            <sphereGeometry args={[0.04, 8, 8]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.25} depthWrite={false} />
-          </mesh>
-        </group>
-      );
+      return <TeacupProp onClick={(e) => onClick(e, 'steam')} />;
     case 'book':
-      return (
-        <group onClick={(e) => onClick(e, 'page-turn')}>
-          <mesh castShadow position={[0, 0.03, 0]}>
-            <boxGeometry args={[0.16, 0.05, 0.12]} />
-            <meshStandardMaterial color="#f9a8d4" />
-          </mesh>
-          <mesh castShadow position={[0.02, 0.07, 0.01]}>
-            <boxGeometry args={[0.14, 0.04, 0.1]} />
-            <meshStandardMaterial color="#86efac" />
-          </mesh>
-          <mesh castShadow position={[-0.01, 0.11, -0.01]}>
-            <boxGeometry args={[0.15, 0.04, 0.11]} />
-            <meshStandardMaterial color="#93c5fd" />
-          </mesh>
-        </group>
-      );
+      return <BookProp onClick={(e) => onClick(e, 'page-turn')} />;
     case 'vase':
-      return (
-        <group onClick={(e) => onClick(e, 'wood-knock')}>
-          <mesh castShadow>
-            <cylinderGeometry args={[0.055, 0.075, 0.14, 10]} />
-            <meshStandardMaterial color={theme.accentColor} roughness={0.65} />
-          </mesh>
-          <mesh position={[0, 0.12, 0]} castShadow>
-            <sphereGeometry args={[0.055, 8, 8]} />
-            <meshStandardMaterial color="#f472b6" roughness={0.8} />
-          </mesh>
-          <mesh position={[0.04, 0.14, 0.02]} castShadow>
-            <sphereGeometry args={[0.04, 8, 8]} />
-            <meshStandardMaterial color="#fde68a" roughness={0.8} />
-          </mesh>
-        </group>
-      );
+      return <VaseProp accentColor={theme.accentColor} onClick={(e) => onClick(e, 'wood-knock')} />;
     case 'door':
       return (
-        <group onClick={(e) => onClick(e, 'door-creak', onDoorExit)}>
+        <group rotation={[0, doorAjar ? 0.55 : 0, 0]} onClick={(e) => onClick(e, 'door-creak', onDoorExit)}>
           <SoftShadowDisc radius={0.35} opacity={0.12} />
           <RoundedBox args={[0.58, 1.15, 0.12]} radius={0.1} position={[0, 0.58, 0]} castShadow>
             {wood}
@@ -598,21 +637,11 @@ function PropShape({
     case 'plant-floor':
     case 'plant':
       return (
-        <group onClick={(e) => onClick(e, 'leaf-rustle')}>
-          <SoftShadowDisc radius={0.22} opacity={0.12} />
-          <mesh position={[0, 0.12, 0]} castShadow>
-            <cylinderGeometry args={[0.1, 0.12, 0.2, 12]} />
-            <meshStandardMaterial color="#c4a484" />
-          </mesh>
-          <mesh position={[0, 0.35, 0]} castShadow>
-            <sphereGeometry args={[0.18, 12, 12]} />
-            <meshStandardMaterial color="#4ade80" roughness={0.85} />
-          </mesh>
-          <mesh position={[0.1, 0.42, 0.05]} castShadow>
-            <sphereGeometry args={[0.1, 10, 10]} />
-            <meshStandardMaterial color="#86efac" roughness={0.85} />
-          </mesh>
-        </group>
+        <PlantProp
+          breeze={breeze}
+          scale={prop.type === 'plant' ? 0.85 : 1}
+          onClick={(e) => onClick(e, 'leaf-rustle')}
+        />
       );
     case 'chest':
       return (
@@ -683,12 +712,7 @@ function PropShape({
         </mesh>
       );
     case 'curtain':
-      return (
-        <mesh castShadow>
-          <boxGeometry args={[0.09, 0.55, 0.04]} />
-          <meshStandardMaterial color="#fff8f0" transparent opacity={0.88} roughness={0.95} />
-        </mesh>
-      );
+      return null;
     case 'teddy': {
       const isPurchased = prop.id.startsWith('owned-');
       const radius = isPurchased ? 0.13 : 0.11;
@@ -724,6 +748,223 @@ function PropShape({
   }
 }
 
+function BedProp({
+  wood,
+  fabricColor,
+  fabric2,
+  sitting,
+  onClick,
+}: {
+  wood: ReactNode;
+  fabricColor: string;
+  fabric2: string;
+  sitting: boolean;
+  onClick: (e: ThreeEvent<MouseEvent>) => void;
+}) {
+  const pillowRef = useRef<THREE.Group>(null);
+  const blanketRef = useRef<THREE.Group>(null);
+  const pulse = useRef(0);
+
+  useFrame((_, delta) => {
+    if (pulse.current > 0) pulse.current = Math.max(0, pulse.current - delta * 2.2);
+    if (pillowRef.current) {
+      const squish = pulse.current * 0.12;
+      pillowRef.current.scale.set(1 + squish * 0.4, 1 - squish, 1 + squish * 0.2);
+    }
+    if (blanketRef.current) {
+      blanketRef.current.rotation.z = Math.sin(pulse.current * 8) * 0.04 * pulse.current;
+      blanketRef.current.position.y = 0.48 + (sitting ? -0.04 : 0);
+    }
+  });
+
+  return (
+    <group
+      onClick={(e) => {
+        pulse.current = 1;
+        onClick(e);
+      }}
+    >
+      <SoftShadowDisc radius={0.72} opacity={0.2} />
+      <RoundedBox args={[1.45, 0.22, 0.95]} radius={0.1} position={[0, 0.14, 0]} castShadow>
+        {wood}
+      </RoundedBox>
+      <RoundedBox args={[1.35, 0.28, 0.88]} radius={0.12} position={[0, 0.32, 0]} castShadow>
+        <meshStandardMaterial color={fabricColor} roughness={0.92} />
+      </RoundedBox>
+      <group ref={pillowRef} position={[-0.48, 0.48, 0]}>
+        <RoundedBox args={[0.38, 0.28, 0.78]} radius={0.1} castShadow>
+          <meshStandardMaterial color="#fff8f0" roughness={0.95} />
+        </RoundedBox>
+      </group>
+      <group ref={blanketRef} position={[0.15, 0.48, 0.05]}>
+        <RoundedBox args={[0.95, 0.1, 0.72]} radius={0.06} castShadow>
+          <meshStandardMaterial color={fabric2} roughness={0.95} />
+        </RoundedBox>
+      </group>
+    </group>
+  );
+}
+
+function PlantProp({
+  breeze,
+  scale,
+  onClick,
+}: {
+  breeze: number;
+  scale: number;
+  onClick: (e: ThreeEvent<MouseEvent>) => void;
+}) {
+  const leavesRef = useRef<THREE.Group>(null);
+  const sparkle = useRef(0);
+  useFrame(({ clock }) => {
+    if (!leavesRef.current) return;
+    const amp = 0.03 + breeze * 0.06 + sparkle.current * 0.08;
+    leavesRef.current.rotation.z = Math.sin(clock.elapsedTime * (0.9 + breeze)) * amp;
+    leavesRef.current.rotation.x = Math.cos(clock.elapsedTime * 0.7) * amp * 0.5;
+    sparkle.current = Math.max(0, sparkle.current - 0.04);
+  });
+  return (
+    <group
+      scale={scale}
+      onClick={(e) => {
+        sparkle.current = 1;
+        onClick(e);
+      }}
+    >
+      <SoftShadowDisc radius={0.26} opacity={0.16} />
+      <mesh position={[0, 0.11, 0]} castShadow>
+        <cylinderGeometry args={[0.11, 0.13, 0.22, 14]} />
+        <meshStandardMaterial color="#c4a484" roughness={0.88} />
+      </mesh>
+      <group ref={leavesRef} position={[0, 0.28, 0]}>
+        <mesh position={[0, 0.16, 0]} castShadow>
+          <sphereGeometry args={[0.2, 14, 14]} />
+          <meshStandardMaterial color="#4ade80" roughness={0.82} />
+        </mesh>
+        <mesh position={[0.12, 0.24, 0.06]} castShadow>
+          <sphereGeometry args={[0.12, 12, 12]} />
+          <meshStandardMaterial color="#86efac" roughness={0.82} />
+        </mesh>
+        <mesh position={[-0.1, 0.22, -0.04]} castShadow>
+          <sphereGeometry args={[0.11, 12, 12]} />
+          <meshStandardMaterial color="#22c55e" roughness={0.82} />
+        </mesh>
+        <mesh position={[0.02, 0.32, -0.08]} castShadow>
+          <sphereGeometry args={[0.09, 10, 10]} />
+          <meshStandardMaterial color="#bbf7d0" roughness={0.85} />
+        </mesh>
+      </group>
+        <mesh position={[0.15, 0.55, 0.1]}>
+          <sphereGeometry args={[0.025, 6, 6]} />
+          <meshBasicMaterial color="#fef9c3" transparent opacity={0.55} depthWrite={false} />
+        </mesh>
+    </group>
+  );
+}
+
+function TeacupProp({ onClick }: { onClick: (e: ThreeEvent<MouseEvent>) => void }) {
+  const steamRef = useRef<THREE.Mesh>(null);
+  const burst = useRef(0);
+  useFrame(({ clock }) => {
+    if (!steamRef.current) return;
+    const boost = 0.22 + burst.current * 0.45;
+    steamRef.current.position.y = 0.14 + Math.sin(clock.elapsedTime * 2.2) * 0.02 + burst.current * 0.06;
+    steamRef.current.scale.setScalar(0.9 + boost);
+    const mat = steamRef.current.material as THREE.MeshBasicMaterial;
+    mat.opacity = 0.2 + burst.current * 0.35;
+    burst.current = Math.max(0, burst.current - 0.03);
+  });
+  return (
+    <group
+      onClick={(e) => {
+        burst.current = 1;
+        onClick(e);
+      }}
+    >
+      <mesh castShadow>
+        <cylinderGeometry args={[0.07, 0.055, 0.09, 12]} />
+        <meshStandardMaterial color="#fff8f0" roughness={0.55} />
+      </mesh>
+      <mesh position={[0, 0.06, 0]}>
+        <cylinderGeometry args={[0.055, 0.055, 0.02, 12]} />
+        <meshStandardMaterial color="#c4a484" roughness={0.7} />
+      </mesh>
+      <mesh ref={steamRef} position={[0, 0.14, 0]}>
+        <sphereGeometry args={[0.04, 8, 8]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.25} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function BookProp({ onClick }: { onClick: (e: ThreeEvent<MouseEvent>) => void }) {
+  const topRef = useRef<THREE.Mesh>(null);
+  const open = useRef(0);
+  useFrame((_, delta) => {
+    if (!topRef.current) return;
+    open.current = Math.max(0, open.current - delta * 1.4);
+    topRef.current.rotation.z = open.current * 0.35;
+    topRef.current.position.y = 0.11 + open.current * 0.04;
+  });
+  return (
+    <group
+      onClick={(e) => {
+        open.current = 1;
+        onClick(e);
+      }}
+    >
+      <mesh castShadow position={[0, 0.03, 0]}>
+        <boxGeometry args={[0.16, 0.05, 0.12]} />
+        <meshStandardMaterial color="#f9a8d4" />
+      </mesh>
+      <mesh castShadow position={[0.02, 0.07, 0.01]}>
+        <boxGeometry args={[0.14, 0.04, 0.1]} />
+        <meshStandardMaterial color="#86efac" />
+      </mesh>
+      <mesh ref={topRef} castShadow position={[-0.01, 0.11, -0.01]}>
+        <boxGeometry args={[0.15, 0.04, 0.11]} />
+        <meshStandardMaterial color="#93c5fd" />
+      </mesh>
+    </group>
+  );
+}
+
+function VaseProp({
+  accentColor,
+  onClick,
+}: {
+  accentColor: string;
+  onClick: (e: ThreeEvent<MouseEvent>) => void;
+}) {
+  const petalRef = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (!petalRef.current) return;
+    petalRef.current.rotation.y = Math.sin(clock.elapsedTime * 1.1) * 0.12;
+  });
+  return (
+    <group onClick={onClick}>
+      <mesh castShadow>
+        <cylinderGeometry args={[0.055, 0.075, 0.14, 10]} />
+        <meshStandardMaterial color={accentColor} roughness={0.65} />
+      </mesh>
+      <group ref={petalRef} position={[0, 0.12, 0]}>
+        <mesh castShadow>
+          <sphereGeometry args={[0.055, 8, 8]} />
+          <meshStandardMaterial color="#f472b6" roughness={0.8} />
+        </mesh>
+        <mesh position={[0.04, 0.02, 0.02]} castShadow>
+          <sphereGeometry args={[0.04, 8, 8]} />
+          <meshStandardMaterial color="#fde68a" roughness={0.8} />
+        </mesh>
+        <mesh position={[-0.03, 0.03, -0.02]} castShadow>
+          <sphereGeometry args={[0.035, 8, 8]} />
+          <meshStandardMaterial color="#fda4af" roughness={0.8} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
 function ClockProp({
   trimColor,
   accentColor,
@@ -734,16 +975,38 @@ function ClockProp({
   onClick: (e: ThreeEvent<MouseEvent>) => void;
 }) {
   const handRef = useRef<THREE.Mesh>(null);
+  const pendulumRef = useRef<THREE.Mesh>(null);
+  const bounce = useRef(0);
+  const groupRef = useRef<THREE.Group>(null);
+
   useFrame(({ clock }) => {
     if (handRef.current) {
-      handRef.current.rotation.z = Math.sin(clock.elapsedTime * 2.2) * 0.35;
+      handRef.current.rotation.z = -clock.elapsedTime * 0.08;
+    }
+    if (pendulumRef.current) {
+      pendulumRef.current.rotation.z = Math.sin(clock.elapsedTime * 1.6) * 0.22;
+    }
+    if (groupRef.current) {
+      bounce.current = Math.max(0, bounce.current - 0.05);
+      groupRef.current.scale.setScalar(1 + bounce.current * 0.08);
     }
   });
+
   return (
-    <group onClick={onClick}>
-      <mesh castShadow>
-        <cylinderGeometry args={[0.16, 0.16, 0.06, 24]} />
-        <meshStandardMaterial color="#fef3c7" />
+    <group
+      ref={groupRef}
+      onClick={(e) => {
+        bounce.current = 1;
+        onClick(e);
+      }}
+    >
+      <mesh castShadow rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.17, 0.17, 0.06, 28]} />
+        <meshStandardMaterial color="#fef3c7" roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 0, 0.01]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.14, 0.14, 0.02, 28]} />
+        <meshStandardMaterial color="#fffbeb" />
       </mesh>
       <mesh ref={handRef} position={[0, 0, 0.04]}>
         <boxGeometry args={[0.02, 0.1, 0.02]} />
@@ -752,6 +1015,14 @@ function ClockProp({
       <mesh position={[0, 0, 0.035]}>
         <sphereGeometry args={[0.025, 8, 8]} />
         <meshStandardMaterial color={accentColor} />
+      </mesh>
+      <mesh ref={pendulumRef} position={[0, -0.22, 0.02]}>
+        <boxGeometry args={[0.025, 0.16, 0.02]} />
+        <meshStandardMaterial color={trimColor} />
+      </mesh>
+      <mesh position={[0, -0.3, 0.02]}>
+        <sphereGeometry args={[0.04, 10, 10]} />
+        <meshStandardMaterial color={accentColor} metalness={0.2} roughness={0.5} />
       </mesh>
     </group>
   );

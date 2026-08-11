@@ -7,7 +7,7 @@ import type {
   InteriorProp,
   InteriorSceneConfig,
 } from '../../../../config/interiorSceneConfig';
-import type { HouseFurniturePose, SproutColor } from '../../../../models';
+import type { HouseFurniturePose, HouseInteriorRoomState, SproutColor } from '../../../../models';
 import type { FurniturePlacement } from '../../../../features/shop/models/shopTypes';
 import {
   dragFurniturePlacement,
@@ -138,14 +138,38 @@ export interface CozyHouseSceneProps {
   onUpdatePlacements?: (placements: FurniturePlacement[]) => void;
   hatOverlay?: string | null;
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
+  interiorState?: HouseInteriorRoomState;
+  onPatchInteriorState?: (patch: Partial<HouseInteriorRoomState>) => void;
 }
 
-function RoomLighting({ themeTime, lampOn }: { themeTime: 'day' | 'evening' | 'night'; lampOn: boolean }) {
-  const ambient = themeTime === 'night' ? 0.42 : themeTime === 'evening' ? 0.55 : 0.72;
-  const key = themeTime === 'day' ? 1.05 : themeTime === 'evening' ? 0.55 : 0.28;
+function RoomLighting({
+  themeTime,
+  lampOn,
+  curtainsOpen,
+}: {
+  themeTime: 'day' | 'evening' | 'night';
+  lampOn: boolean;
+  curtainsOpen: boolean;
+}) {
+  const ambient =
+    themeTime === 'night'
+      ? lampOn
+        ? 0.38
+        : 0.28
+      : themeTime === 'evening'
+        ? curtainsOpen
+          ? 0.5
+          : lampOn
+            ? 0.48
+            : 0.4
+        : curtainsOpen
+          ? 0.72
+          : 0.55;
+  const key = themeTime === 'day' ? (curtainsOpen ? 1.05 : 0.7) : themeTime === 'evening' ? 0.5 : 0.22;
+  const lampBoost = lampOn ? (curtainsOpen ? 0.65 : 0.95) : 0;
   return (
     <>
-      <ambientLight intensity={ambient} color="#fff5eb" />
+      <ambientLight intensity={ambient} color={curtainsOpen ? '#fff5eb' : '#f5e6d3'} />
       <directionalLight
         position={[-2.8, 6.5, 2.2]}
         intensity={key}
@@ -163,10 +187,20 @@ function RoomLighting({ themeTime, lampOn }: { themeTime: 'day' | 'evening' | 'n
       />
       <directionalLight position={[2.5, 3.5, 3.5]} intensity={0.28} color="#ffd6c8" />
       <hemisphereLight args={['#fff7ed', '#c4b5a0', 0.42]} />
-      {/* Window-side fill */}
-      <pointLight position={[-1.8, 1.4, -0.1]} intensity={themeTime === 'night' ? 0.08 : 0.35} color="#fde68a" distance={4} />
+      <pointLight
+        position={[-1.8, 1.4, -0.1]}
+        intensity={themeTime === 'night' ? 0.06 : curtainsOpen ? 0.35 : 0.12}
+        color="#fde68a"
+        distance={4}
+      />
       {lampOn && (
-        <pointLight position={[-0.9, 0.95, -1.55]} intensity={0.75} color="#fbbf24" distance={3.6} decay={2} />
+        <pointLight
+          position={[-0.9, 0.95, -1.55]}
+          intensity={lampBoost}
+          color="#fbbf24"
+          distance={3.8}
+          decay={2}
+        />
       )}
     </>
   );
@@ -319,8 +353,17 @@ function SceneContent({
   onUpdatePlacements,
   hatOverlay,
   hatOffset,
+  interiorState,
+  onPatchInteriorState,
 }: CozyHouseSceneProps) {
-  const [lampOn, setLampOn] = useState(theme !== 'day');
+  const curtainsOpen = interiorState?.curtainsOpen ?? true;
+  const windowOpen = interiorState?.windowOpen ?? false;
+  const lampOn = interiorState?.lampOn ?? theme !== 'day';
+  const nightstandOpen = interiorState?.nightstandOpen ?? false;
+  const cabinetOpen = interiorState?.cabinetOpen ?? false;
+  const [sittingOnBed, setSittingOnBed] = useState(false);
+  const [doorAjar, setDoorAjar] = useState(false);
+  const [bedHint, setBedHint] = useState(false);
   const playerPos = useRef(new THREE.Vector3(scene.playerStart.x, 0.02, scene.playerStart.z));
   const targetPos = useRef(new THREE.Vector3(scene.playerStart.x, 0.02, scene.playerStart.z));
   const pathRef = useRef<NavPoint[]>([]);
@@ -339,6 +382,12 @@ function SceneContent({
   const placementsRef = useRef(furniturePlacements);
   layoutRef.current = furnitureLayout;
   placementsRef.current = furniturePlacements;
+
+  const patchState = (patch: Partial<HouseInteriorRoomState>) => {
+    onPatchInteriorState?.(patch);
+  };
+
+  const breeze = (windowOpen ? 1 : 0) + (curtainsOpen ? 0.35 : 0);
 
   const renderProps = useMemo(() => {
     const built = buildHouseInteriorProps(
@@ -433,7 +482,12 @@ function SceneContent({
       stepRef.current += delta;
       if (stepRef.current > 0.28) {
         stepRef.current = 0;
-        playHouseSound('footstep', 0.07);
+        const overRug = allPropsRef.current.some(
+          (p) =>
+            p.type === 'rug' &&
+            Math.hypot(playerPos.current.x - p.x, playerPos.current.z - p.z) < 0.85 * (p.scale ?? 1),
+        );
+        playHouseSound('footstep', overRug ? 0.04 : 0.07);
       }
     } else if (pathIndexRef.current < pathRef.current.length - 1) {
       pathIndexRef.current += 1;
@@ -500,6 +554,46 @@ function SceneContent({
     beginWalkTo(interactionPointFor(prop), onArrive);
   };
 
+  const interactWithProp = (prop: InteriorProp, afterArrive: () => void) => {
+    if (prop.type === 'bed') {
+      handlePropInteract(prop.id, () => {
+        afterArrive();
+        setSittingOnBed(true);
+        setBedHint(true);
+        window.setTimeout(() => setSittingOnBed(false), 2200);
+        window.setTimeout(() => setBedHint(false), 2800);
+      });
+      return;
+    }
+    if (prop.type === 'nightstand') {
+      handlePropInteract(prop.id, () => {
+        afterArrive();
+        patchState({ nightstandOpen: !nightstandOpen });
+      });
+      return;
+    }
+    if (prop.type === 'cabinet') {
+      handlePropInteract(prop.id, () => {
+        afterArrive();
+        patchState({ cabinetOpen: !cabinetOpen });
+      });
+      return;
+    }
+    if (prop.type === 'lamp') {
+      handlePropInteract(prop.id, afterArrive);
+      return;
+    }
+    if (prop.type === 'door') {
+      handlePropInteract(prop.id, () => {
+        setDoorAjar(true);
+        afterArrive();
+        window.setTimeout(() => onDoorExit(), 320);
+      });
+      return;
+    }
+    handlePropInteract(prop.id, afterArrive);
+  };
+
   const beginDrag = (id: string, e: ThreeEvent<PointerEvent>) => {
     draggingId.current = id;
     onSelectProp?.(id);
@@ -523,8 +617,17 @@ function SceneContent({
   return (
     <>
       <InteriorCameraRig />
-      <RoomLighting themeTime={theme} lampOn={lampOn} />
-      <CozyDioramaShell theme={scene.theme} themeTime={theme} lampOn={lampOn} />
+      <RoomLighting themeTime={theme} lampOn={lampOn} curtainsOpen={curtainsOpen} />
+      <CozyDioramaShell
+        theme={scene.theme}
+        themeTime={theme}
+        lampOn={lampOn}
+        curtainsOpen={curtainsOpen}
+        windowOpen={windowOpen}
+        interactive={interactive && !decorMode}
+        onToggleCurtains={() => patchState({ curtainsOpen: !curtainsOpen })}
+        onToggleWindow={() => patchState({ windowOpen: !windowOpen })}
+      />
 
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
@@ -554,7 +657,9 @@ function SceneContent({
         />
       )}
 
-      {allProps.map((prop) => {
+      {allProps
+        .filter((p) => p.type !== 'curtain' && p.type !== 'window')
+        .map((prop) => {
         const movable = decorMode && isMovableProp(prop);
         return (
           <group key={prop.id} renderOrder={Math.round(prop.z * 100)}>
@@ -570,11 +675,16 @@ function SceneContent({
               onDecorPointerDown={(id, e) => {
                 beginDrag(id, e);
               }}
-              onLampToggle={() => setLampOn((v) => !v)}
-              onDoorExit={onDoorExit}
+              onLampToggle={() => patchState({ lampOn: !lampOn })}
+              onDoorExit={undefined}
+              breeze={breeze}
+              nightstandOpen={nightstandOpen}
+              cabinetOpen={cabinetOpen}
+              doorAjar={doorAjar}
+              sittingOnBed={sittingOnBed && prop.type === 'bed'}
               onInteract={
                 !decorMode && interactive
-                  ? (afterArrive) => handlePropInteract(prop.id, afterArrive)
+                  ? (afterArrive) => interactWithProp(prop, afterArrive)
                   : undefined
               }
             />
@@ -582,23 +692,12 @@ function SceneContent({
         );
       })}
 
-      {scene.props.some((p) => p.type === 'window') && (
-        <mesh
-          position={[-2.05, 1.25, -0.15]}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (decorMode || !interactive) return;
-            const win = allPropsRef.current.find((p) => p.type === 'window');
-            if (!win) {
-              playHouseSound('wind-window');
-              return;
-            }
-            handlePropInteract(win.id, () => playHouseSound('wind-window'));
-          }}
-        >
-          <sphereGeometry args={[0.35, 8, 8]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-        </mesh>
+      {bedHint && !decorMode && (
+        <Html position={[-1.75, 1.15, -1.0]} center style={{ pointerEvents: 'none' }}>
+          <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-stone-700 shadow">
+            Sit · Rest
+          </span>
+        </Html>
       )}
 
       {!decorMode && (

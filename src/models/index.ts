@@ -358,10 +358,21 @@ export interface HouseFurniturePose {
   rotation?: number;
 }
 
+/** Persisted interactive cottage toggles (curtains, lamp, drawers, …) */
+export interface HouseInteriorRoomState {
+  curtainsOpen: boolean;
+  windowOpen: boolean;
+  lampOn: boolean;
+  nightstandOpen: boolean;
+  cabinetOpen: boolean;
+}
+
 export interface HouseProgress {
   ownedItemIds: string[];
   /** Player overrides for movable cottage furniture positions */
   furnitureLayout?: HouseFurniturePose[];
+  /** Curtain / window / lamp / drawer state for the player cottage */
+  interiorState?: HouseInteriorRoomState;
 }
 
 export type {

@@ -198,7 +198,17 @@ export function createDefaultState(): PersistedGameState {
         timestamp: now,
       },
     ],
-    houseProgress: { ownedItemIds: [], furnitureLayout: [] },
+    houseProgress: {
+      ownedItemIds: [],
+      furnitureLayout: [],
+      interiorState: {
+        curtainsOpen: true,
+        windowOpen: false,
+        lampOn: false,
+        nightstandOpen: false,
+        cabinetOpen: false,
+      },
+    },
     treasureCollection: { resetDate: '', collectedToday: [] },
     shopInventory: [],
     equippedCosmetics: { hatId: null, previewHatId: null },

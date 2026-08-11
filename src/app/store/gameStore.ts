@@ -188,6 +188,7 @@ interface GameStore extends PersistedGameState {
   placeShopFurniture: (itemId: string, slotIndex?: number) => { success: boolean; message?: string };
   setFurniturePlacements: (placements: FurniturePlacement[]) => void;
   setHouseFurnitureLayout: (layout: import('../../models').HouseFurniturePose[]) => void;
+  patchHouseInteriorState: (patch: Partial<import('../../models').HouseInteriorRoomState>) => void;
   completeShopTutorial: () => void;
   setShopLastCategory: (cat: ShopCategory) => void;
 
@@ -1444,6 +1445,24 @@ export const useGameStore = create<GameStore>((set, get) => ({
       houseProgress: {
         ...s.houseProgress,
         furnitureLayout: layout,
+      },
+    });
+    get().persist();
+  },
+
+  patchHouseInteriorState: (patch) => {
+    const s = get();
+    const prev = s.houseProgress.interiorState ?? {
+      curtainsOpen: true,
+      windowOpen: false,
+      lampOn: false,
+      nightstandOpen: false,
+      cabinetOpen: false,
+    };
+    set({
+      houseProgress: {
+        ...s.houseProgress,
+        interiorState: { ...prev, ...patch },
       },
     });
     get().persist();

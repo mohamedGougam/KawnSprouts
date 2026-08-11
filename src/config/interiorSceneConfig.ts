@@ -103,8 +103,8 @@ function buildDefaultProps(personality: 'nature' | 'books' | 'adventure' | 'crea
     { id: 'curtain-r', type: 'curtain', x: -2.35, y: 1.15, z: 0.0 },
     { id: 'plant-window', type: 'plant', x: -2.15, y: 0.85, z: 0.35, scale: 0.75 },
 
-    /* Soft rug — decoration only, no collision */
-    { id: 'rug', type: 'rug', x: 0.05, y: 0.01, z: 0.15, scale: 1.05 },
+    /* Soft rug near table — walkable, no collision */
+    { id: 'rug', type: 'rug', x: 1.05, y: 0.01, z: 0.45, scale: 0.82 },
 
     /* BACK RIGHT — sofa against wall */
     { id: 'sofa', type: 'sofa', x: 0.95, y: 0, z: -1.4, rotation: 0 },

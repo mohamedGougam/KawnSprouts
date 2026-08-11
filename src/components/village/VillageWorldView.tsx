@@ -121,6 +121,7 @@ export function VillageWorldView() {
   const placeShopFurniture = useGameStore((s) => s.placeShopFurniture);
   const setFurniturePlacements = useGameStore((s) => s.setFurniturePlacements);
   const setHouseFurnitureLayout = useGameStore((s) => s.setHouseFurnitureLayout);
+  const patchHouseInteriorState = useGameStore((s) => s.patchHouseInteriorState);
   const sellShopItem = useGameStore((s) => s.sellShopItem);
   const mountShopVehicle = useGameStore((s) => s.mountShopVehicle);
   const dismountShopVehicle = useGameStore((s) => s.dismountShopVehicle);
@@ -962,6 +963,7 @@ export function VillageWorldView() {
         onUpdatePlacements={(next) => setFurniturePlacements(next)}
         onUpdateLayout={(layout) => setHouseFurnitureLayout(layout)}
         onSellItem={(id) => sellShopItem(id)}
+        onPatchInteriorState={(patch) => patchHouseInteriorState(patch)}
         hatOverlay={hatDisplay}
         hatOffset={
           hatAttach

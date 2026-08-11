@@ -69,6 +69,15 @@ export class LocalStorageGameStateRepository implements GameStateRepository {
     }
     if (!merged.houseProgress) merged.houseProgress = defaults.houseProgress;
     if (!merged.houseProgress.furnitureLayout) merged.houseProgress.furnitureLayout = [];
+    if (!merged.houseProgress.interiorState) {
+      merged.houseProgress.interiorState = {
+        curtainsOpen: true,
+        windowOpen: false,
+        lampOn: false,
+        nightstandOpen: false,
+        cabinetOpen: false,
+      };
+    }
     if (!merged.treasureCollection) merged.treasureCollection = defaults.treasureCollection;
     if (!merged.shopInventory) merged.shopInventory = defaults.shopInventory;
     if (!merged.equippedCosmetics) merged.equippedCosmetics = defaults.equippedCosmetics;

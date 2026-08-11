@@ -41,6 +41,7 @@ interface HouseExperienceLayerProps {
   hatOverlay?: string | null;
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
   onUnequipHat?: () => void;
+  onPatchInteriorState?: (patch: Partial<import('../../../models').HouseInteriorRoomState>) => void;
 }
 
 const FADE_MS = 280;
@@ -118,6 +119,7 @@ export function HouseExperienceLayer({
   hatOverlay,
   hatOffset,
   onUnequipHat,
+  onPatchInteriorState,
 }: HouseExperienceLayerProps & { fade: number }) {
   const definition = house ? getHouseInteriorDefinition(house.id) : null;
   const ambienceStarted = useRef(false);
@@ -174,6 +176,7 @@ export function HouseExperienceLayer({
           hatOverlay={hatOverlay}
           hatOffset={hatOffset}
           onUnequipHat={onUnequipHat}
+          onPatchInteriorState={onPatchInteriorState}
         />
       )}
     </motion.div>

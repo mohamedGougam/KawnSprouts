@@ -8,7 +8,8 @@ import { getInteriorSceneConfig } from '../../../config/interiorSceneConfig';
 import { getHouseTheme } from '../../../config/houseThemes';
 import { HouseShopSheet } from '../HouseShopSheet';
 import { HOUSE_SHOP_ITEMS } from '../../../config/houseConfig';
-import type { CurrencyBalance, HouseFurniturePose, HouseProgress, SproutColor } from '../../../models';
+import type { CurrencyBalance, HouseFurniturePose, HouseInteriorRoomState, HouseProgress, SproutColor } from '../../../models';
+import { normalizeInteriorRoomState } from '../../../services/houseInteriorStateService';
 import type { FurniturePlacement, OwnedShopItem } from '../../../features/shop/models/shopTypes';
 import { playHouseSound } from '../../../services/houseAudioService';
 import { applyFurnitureLayout, validateDecorWalkPaths } from '../../../services/houseLayoutService';
@@ -42,6 +43,7 @@ interface HouseInteriorSceneProps {
   hatOverlay?: string | null;
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
   onUnequipHat?: () => void;
+  onPatchInteriorState?: (patch: Partial<HouseInteriorRoomState>) => void;
 }
 
 export function HouseInteriorScene({
@@ -64,6 +66,7 @@ export function HouseInteriorScene({
   hatOverlay,
   hatOffset,
   onUnequipHat,
+  onPatchInteriorState,
 }: HouseInteriorSceneProps) {
   const [showShop, setShowShop] = useState(false);
   const [decorMode, setDecorMode] = useState(false);
@@ -94,6 +97,11 @@ export function HouseInteriorScene({
   };
 
   const [decorWarning, setDecorWarning] = useState<string | null>(null);
+
+  const interiorState = useMemo(
+    () => normalizeInteriorRoomState(houseProgress.interiorState, theme),
+    [houseProgress.interiorState, theme],
+  );
 
   const closeDecor = (save: boolean) => {
     if (save) {
@@ -236,6 +244,8 @@ export function HouseInteriorScene({
             onUpdatePlacements={setDraftPlacements}
             hatOverlay={hatOverlay}
             hatOffset={hatOffset}
+            interiorState={interiorState}
+            onPatchInteriorState={onPatchInteriorState}
           />
         </Suspense>
         {!decorMode && (
