@@ -126,8 +126,8 @@ export function promptForProp(
       return { actionId: 'look-outside', label: 'Look outside', propId: prop.id, propType: prop.type, actorId };
     case 'curtain':
       return {
-        actionId: 'hide-peek',
-        label: 'Hide',
+        actionId: opts.curtainsOpen ? 'close-curtains' : 'open-curtains',
+        label: opts.curtainsOpen ? 'Close' : 'Open',
         propId: prop.id,
         propType: prop.type,
         actorId,
@@ -147,7 +147,7 @@ export function promptForProp(
     case 'lamp':
       return {
         actionId: opts.lampOn ? 'turn-off-lamp' : 'light-lamp',
-        label: opts.lampOn ? 'Turn off' : 'Light',
+        label: opts.lampOn ? 'Turn off' : 'Turn on',
         propId: prop.id,
         propType: prop.type,
         actorId,

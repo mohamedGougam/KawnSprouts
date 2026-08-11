@@ -23,7 +23,7 @@ describe('interiorPlayService', () => {
 
   it('toggles lamp prompt label', () => {
     const lamp: InteriorProp = { id: 'lamp', type: 'lamp', x: 0, y: 0.5, z: 0 };
-    expect(promptForProp(lamp, { curtainsOpen: true, lampOn: false })?.label).toBe('Light');
+    expect(promptForProp(lamp, { curtainsOpen: true, lampOn: false })?.label).toBe('Turn on');
     expect(promptForProp(lamp, { curtainsOpen: true, lampOn: true })?.label).toBe('Turn off');
   });
 

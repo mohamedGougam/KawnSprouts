@@ -49,8 +49,13 @@ import {
   InteriorPlayLayer,
   registerSecretTap,
 } from './InteriorPlayLayer';
-import { DOODLE_EMOJIS, type InteriorPlayActionId } from '../../../../services/interiorPlayService';
+import { DOODLE_EMOJIS, cozyMomentForDate, promptForProp, type InteriorPlayActionId } from '../../../../services/interiorPlayService';
 import type { SproutEmotion } from '../../../../models';
+import {
+  actionIconFor,
+  EMPTY_INTERIOR_HUD,
+  type InteriorHudState,
+} from '../InteriorHudOverlay';
 
 const SHOW_INTERIOR_NAV_DEBUG =
   typeof window !== 'undefined' &&
@@ -58,6 +63,19 @@ const SHOW_INTERIOR_NAV_DEBUG =
     new URLSearchParams(window.location.search).has('renderDebug'));
 
 const WALK_SPEED = 2.4;
+
+function projectWorldToScreen(
+  world: THREE.Vector3,
+  camera: THREE.Camera,
+  width: number,
+  height: number,
+) {
+  const v = world.clone().project(camera);
+  return {
+    x: (v.x * 0.5 + 0.5) * width,
+    y: (-v.y * 0.5 + 0.5) * height,
+  };
+}
 
 function InteriorNavDebug({
   bounds,
@@ -150,7 +168,12 @@ export interface CozyHouseSceneProps {
   onPatchInteriorState?: (patch: Partial<HouseInteriorRoomState>) => void;
   cozyMomentDoneToday?: boolean;
   cozyMomentDateKey?: string;
-  onCozyMomentComplete?: () => void;
+  onCozyMomentComplete?: (actionId: InteriorPlayActionId) => void;
+  /** Player house hides resident NPC (fixes 🏠 You label clutter). */
+  hideResident?: boolean;
+  onHudChange?: (hud: InteriorHudState) => void;
+  actionConfirmRef?: MutableRefObject<((actionId: InteriorPlayActionId, propId: string) => void) | null>;
+  dismissActionRef?: MutableRefObject<(() => void) | null>;
 }
 
 function RoomLighting({
@@ -234,7 +257,7 @@ function PlayerCharacter({
   hatOverlay,
   hatOffset,
   emotion = 'happy',
-  bubble,
+  hideName,
   showDebug,
 }: {
   color: SproutColor;
@@ -244,12 +267,11 @@ function PlayerCharacter({
   hatOverlay?: string | null;
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
   emotion?: import('../../../../models').SproutEmotion;
-  bubble?: string | null;
+  hideName?: boolean;
   showDebug?: boolean;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const [labelOpacity, setLabelOpacity] = useState(1);
-  const [showLabel, setShowLabel] = useState(true);
   const [isMoving, setIsMoving] = useState(false);
 
   useFrame(() => {
@@ -262,7 +284,7 @@ function PlayerCharacter({
     const moving = movingRef.current;
     setIsMoving((prev) => (prev === moving ? prev : moving));
     setLabelOpacity((prev) => {
-      const next = moving ? Math.max(0.12, prev - 0.08) : Math.min(1, prev + 0.06);
+      const next = moving ? Math.max(0.2, prev - 0.08) : Math.min(1, prev + 0.06);
       return Math.abs(next - prev) < 0.01 ? prev : next;
     });
   });
@@ -281,44 +303,42 @@ function PlayerCharacter({
         position={[0, INTERIOR_CHARACTER_HEIGHT, 0]}
         distanceFactor={INTERIOR_MARKER_DISTANCE}
         style={{ pointerEvents: 'none' }}
-        zIndexRange={[60, 40]}
+        zIndexRange={[50, 30]}
         transform
         sprite
       >
-        <button
-          type="button"
-          className="pointer-events-auto border-0 bg-transparent p-0"
-          onClick={() => setShowLabel(true)}
-          aria-label={name}
-        >
+        <div className="flex flex-col items-center">
+          {!hideName && (
+            <span
+              className="mb-0.5 max-w-[4.5rem] truncate whitespace-nowrap rounded-full bg-white/85 px-1.5 py-px text-[6px] font-semibold leading-none text-mint-700 shadow-sm"
+              style={{ opacity: labelOpacity }}
+            >
+              {name}
+            </span>
+          )}
           <VillageSproutMarker
             color={color}
             name={name}
             isPlayer
             emotion={emotion}
             position={{ x: 0, y: 0 }}
-            onTap={() => setShowLabel(true)}
+            onTap={() => undefined}
             embedded
             animate={isMoving || emotion === 'excited'}
-            labelScale={0.34}
-            interiorScale={INTERIOR_MARKER_SCALE}
+            labelScale={0.28}
+            interiorScale={INTERIOR_MARKER_SCALE * 0.95}
             hatOverlay={hatOverlay}
             hatOffset={hatOffset}
             compactLabel
-            labelOpacity={labelOpacity}
-            showLabel={showLabel && labelOpacity > 0.2}
+            labelOpacity={1}
+            showLabel={false}
           />
-          {bubble && (
-            <span className="mt-0.5 inline-block rounded-2xl bg-white/95 px-2 py-0.5 text-[9px] font-medium text-stone-700 shadow">
-              {bubble}
-            </span>
-          )}
           {showDebug && (
             <span className="mt-0.5 block text-[8px] text-cyan-700">
               z {positionRef.current.z.toFixed(2)}
             </span>
           )}
-        </button>
+        </div>
       </Html>
     </group>
   );
@@ -358,7 +378,7 @@ function ResidentCharacter({
           style={{ transform: `scale(${INTERIOR_MARKER_SCALE * 0.92})`, transformOrigin: 'center bottom' }}
         >
           <span className="text-lg drop-shadow-lg">{emoji}</span>
-          <span className="mt-0.5 rounded-full bg-amber-100/90 px-1.5 py-0 text-[7px] font-semibold text-amber-900 shadow">
+          <span className="mt-0.5 max-w-[4rem] truncate whitespace-nowrap rounded-full bg-amber-50/90 px-1.5 py-px text-[6px] font-semibold leading-none text-amber-900 shadow-sm">
             {name}
           </span>
         </div>
@@ -391,6 +411,10 @@ function SceneContent({
   cozyMomentDoneToday = false,
   cozyMomentDateKey = new Date().toISOString().slice(0, 10),
   onCozyMomentComplete,
+  hideResident = false,
+  onHudChange,
+  actionConfirmRef,
+  dismissActionRef,
 }: CozyHouseSceneProps) {
   const curtainsOpen = interiorState?.curtainsOpen ?? true;
   const windowOpen = interiorState?.windowOpen ?? false;
@@ -399,13 +423,13 @@ function SceneContent({
   const cabinetOpen = interiorState?.cabinetOpen ?? false;
   const [sittingOnBed, setSittingOnBed] = useState(false);
   const [doorAjar, setDoorAjar] = useState(false);
-  const [bedHint, setBedHint] = useState(false);
   const [emotion, setEmotion] = useState<SproutEmotion>('happy');
-  const [bubble, setBubble] = useState<string | null>(null);
-  const [playerXZ, setPlayerXZ] = useState({ x: scene.playerStart.x, z: scene.playerStart.z });
-  const [isMovingUi, setIsMovingUi] = useState(false);
+  const [hud, setHud] = useState<InteriorHudState>(EMPTY_INTERIOR_HUD);
+  const menuWorld = useRef<THREE.Vector3 | null>(null);
+  const speechWorld = useRef<THREE.Vector3 | null>(null);
+  const speechTimer = useRef(0);
   const secretCounts = useRef<Record<string, number>>({});
-  const bubbleTimer = useRef(0);
+  const { camera, pointer, gl, size } = useThree();
   const playerPos = useRef(new THREE.Vector3(scene.playerStart.x, 0.02, scene.playerStart.z));
   const targetPos = useRef(new THREE.Vector3(scene.playerStart.x, 0.02, scene.playerStart.z));
   const pathRef = useRef<NavPoint[]>([]);
@@ -419,7 +443,6 @@ function SceneContent({
   const hitPoint = useMemo(() => new THREE.Vector3(), []);
   const ndc = useMemo(() => new THREE.Vector2(), []);
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
-  const { camera, pointer, gl } = useThree();
   const layoutRef = useRef(furnitureLayout);
   const placementsRef = useRef(furniturePlacements);
   layoutRef.current = furnitureLayout;
@@ -430,6 +453,55 @@ function SceneContent({
   };
 
   const breeze = (windowOpen ? 1 : 0) + (curtainsOpen ? 0.35 : 0);
+
+  const openActionMenu = (
+    actionId: InteriorPlayActionId,
+    label: string,
+    propId: string,
+    world: { x: number; y?: number; z: number },
+  ) => {
+    menuWorld.current = new THREE.Vector3(world.x, world.y ?? 0.95, world.z);
+    const screen = projectWorldToScreen(menuWorld.current, camera, size.width, size.height);
+    setHud((prev) => {
+      const next: InteriorHudState = {
+        speech: null,
+        ambientToast: prev.ambientToast,
+        action: {
+          actionId,
+          label,
+          icon: actionIconFor(actionId),
+          propId,
+          screenX: screen.x,
+          screenY: screen.y,
+        },
+      };
+      onHudChange?.(next);
+      return next;
+    });
+  };
+
+  const showSpeech = (text: string, ms = 2200) => {
+    speechWorld.current = playerPos.current.clone().setY(1.05);
+    const screen = projectWorldToScreen(speechWorld.current, camera, size.width, size.height);
+    setHud((prev) => {
+      const next: InteriorHudState = {
+        action: null,
+        ambientToast: prev.ambientToast,
+        speech: { text, screenX: screen.x, screenY: screen.y },
+      };
+      onHudChange?.(next);
+      return next;
+    });
+    window.clearTimeout(speechTimer.current);
+    speechTimer.current = window.setTimeout(() => {
+      speechWorld.current = null;
+      setHud((prev) => {
+        const next = { ...prev, speech: null };
+        onHudChange?.(next);
+        return next;
+      });
+    }, ms);
+  };
 
   const renderProps = useMemo(() => {
     const built = buildHouseInteriorProps(
@@ -516,13 +588,53 @@ function SceneContent({
       return;
     }
 
+    // Keep HUD screen positions in sync with camera/player
+    if (menuWorld.current || speechWorld.current) {
+      setHud((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        if (prev.action && menuWorld.current) {
+          const s = projectWorldToScreen(menuWorld.current, camera, size.width, size.height);
+          if (s.x !== prev.action.screenX || s.y !== prev.action.screenY) {
+            next.action = { ...prev.action, screenX: s.x, screenY: s.y };
+            changed = true;
+          }
+        }
+        if (prev.speech && speechWorld.current) {
+          speechWorld.current.set(playerPos.current.x, 1.05, playerPos.current.z);
+          const s = projectWorldToScreen(speechWorld.current, camera, size.width, size.height);
+          if (s.x !== prev.speech.screenX || s.y !== prev.speech.screenY) {
+            next.speech = { ...prev.speech, screenX: s.x, screenY: s.y };
+            changed = true;
+          }
+        }
+        if (changed) onHudChange?.(next);
+        return changed ? next : prev;
+      });
+    }
+
+    // Dismiss stale action if Kawniee walks far from the selected object
+    if (menuWorld.current && movingRef.current) {
+      const away = Math.hypot(
+        playerPos.current.x - menuWorld.current.x,
+        playerPos.current.z - menuWorld.current.z,
+      );
+      if (away > 1.55) {
+        menuWorld.current = null;
+        setHud((prev) => {
+          if (!prev.action) return prev;
+          const next = { ...prev, action: null };
+          onHudChange?.(next);
+          return next;
+        });
+      }
+    }
+
     const dist = playerPos.current.distanceTo(targetPos.current);
     if (dist > 0.04) {
       movingRef.current = true;
       const step = Math.min(1, WALK_SPEED * delta / Math.max(dist, 0.0001));
       playerPos.current.lerp(targetPos.current, step);
-      setPlayerXZ({ x: playerPos.current.x, z: playerPos.current.z });
-      setIsMovingUi(true);
       stepRef.current += delta;
       if (stepRef.current > 0.28) {
         stepRef.current = 0;
@@ -538,11 +650,8 @@ function SceneContent({
       const next = pathRef.current[pathIndexRef.current];
       targetPos.current.set(next.x, 0.02, next.z);
       movingRef.current = true;
-      setIsMovingUi(true);
     } else {
       movingRef.current = false;
-      setIsMovingUi(false);
-      setPlayerXZ({ x: playerPos.current.x, z: playerPos.current.z });
       if (pendingActionRef.current) {
         const action = pendingActionRef.current;
         pendingActionRef.current = null;
@@ -589,16 +698,23 @@ function SceneContent({
     }
     if (!interactive) return;
     e.stopPropagation();
+    menuWorld.current = null;
+    setHud((prev) => {
+      const next = { ...prev, action: null };
+      onHudChange?.(next);
+      return next;
+    });
     beginWalkTo({ x: e.point.x, z: e.point.z });
   };
 
-  const showBubble = (text: string, ms = 2200) => {
-    setBubble(text);
-    window.clearTimeout(bubbleTimer.current);
-    bubbleTimer.current = window.setTimeout(() => setBubble(null), ms);
-  };
-
   const runPlayAction = (actionId: InteriorPlayActionId, propId: string, onDone?: () => void) => {
+    menuWorld.current = null;
+    setHud((prev) => {
+      const next = { ...prev, action: null };
+      onHudChange?.(next);
+      return next;
+    });
+
     const prop =
       allPropsRef.current.find((p) => p.id === propId) ??
       (propId === 'toy-ball' ? { id: 'toy-ball', type: 'cushion' as const, x: -0.35, y: 0, z: 1.05 } : null);
@@ -607,7 +723,7 @@ function SceneContent({
       const doodle = DOODLE_EMOJIS[Math.floor(Math.random() * DOODLE_EMOJIS.length)];
       const outcome = describePlayOutcome(actionId, { doodle, sightEmoji: doodle });
       if (outcome.sound) playHouseSound(outcome.sound, 0.1);
-      if (outcome.bubble) showBubble(outcome.bubble);
+      if (outcome.speech) showSpeech(outcome.speech);
       if (actionId === 'rest' || actionId === 'nap') {
         setSittingOnBed(true);
         window.setTimeout(() => setSittingOnBed(false), actionId === 'nap' ? 3200 : 2200);
@@ -620,8 +736,9 @@ function SceneContent({
       if (actionId === 'close-curtains') patchState({ curtainsOpen: false });
       if (actionId === 'light-lamp') patchState({ lampOn: true });
       if (actionId === 'turn-off-lamp') patchState({ lampOn: false });
-      if (actionId === 'hide-peek') {
-        showBubble('Peek!');
+      if (!cozyMomentDoneToday) {
+        const moment = cozyMomentForDate(cozyMomentDateKey);
+        if (moment.actionId === actionId) onCozyMomentComplete?.(actionId);
       }
       onDone?.();
       window.setTimeout(() => setEmotion('happy'), 2600);
@@ -638,6 +755,20 @@ function SceneContent({
     beginWalkTo(interactionPointFor(prop), finish);
   };
 
+  useEffect(() => {
+    if (actionConfirmRef) actionConfirmRef.current = runPlayAction;
+    if (dismissActionRef) {
+      dismissActionRef.current = () => {
+        menuWorld.current = null;
+        setHud((prev) => {
+          const next = { ...prev, action: null };
+          onHudChange?.(next);
+          return next;
+        });
+      };
+    }
+  });
+
   const handlePropInteract = (propId: string, onArrive?: () => void) => {
     const prop = allPropsRef.current.find((p) => p.id === propId);
     if (!prop) {
@@ -648,37 +779,35 @@ function SceneContent({
   };
 
   const interactWithProp = (prop: InteriorProp, afterArrive: () => void) => {
-    if (prop.type === 'bed') {
-      const secret = registerSecretTap('pillow', 'pillow', secretCounts.current);
-      if (secret.fired && secret.message) showBubble(secret.message);
-      const roll = Math.random();
-      const actionId: InteriorPlayActionId = roll > 0.72 ? 'bounce' : roll > 0.4 ? 'nap' : 'rest';
-      setEmotion(actionId === 'bounce' ? 'excited' : 'sleepy');
-      setBedHint(true);
-      window.setTimeout(() => setBedHint(false), 2800);
-      runPlayAction(actionId, prop.id);
-      return;
-    }
+    // Secrets still fire on tap without leaving sticky UI
     if (prop.type === 'clock') {
       const secret = registerSecretTap('clock', 'clock', secretCounts.current);
-      if (secret.fired && secret.message) showBubble(secret.message);
+      if (secret.fired && secret.message) showSpeech(secret.message);
     }
     if (prop.type === 'plant' || prop.type === 'plant-floor') {
       const secret = registerSecretTap(`plant-${prop.id}`, 'plant', secretCounts.current);
-      if (secret.fired && secret.message) showBubble(secret.message);
+      if (secret.fired && secret.message) showSpeech(secret.message);
     }
     if (prop.type === 'book') {
       const secret = registerSecretTap('book', 'book', secretCounts.current);
-      if (secret.fired && secret.message) showBubble(secret.message);
+      if (secret.fired && secret.message) showSpeech(secret.message);
+    }
+    if (prop.type === 'bed') {
+      const secret = registerSecretTap('pillow', 'pillow', secretCounts.current);
+      if (secret.fired && secret.message) showSpeech(secret.message);
     }
     if (prop.type === 'lamp' && theme === 'night') {
       const secret = registerSecretTap('lamp-moth', 'lamp-moth', secretCounts.current);
-      if (secret.fired && secret.message) showBubble(secret.message);
+      if (secret.fired && secret.message) showSpeech(secret.message);
     }
-    if (prop.type === 'window' && theme !== 'night') {
-      // rain heart when window tapped repeatedly
-      const secret = registerSecretTap('window-rain', 'window-rain', secretCounts.current);
-      if (secret.fired && secret.message) showBubble(secret.message);
+
+    if (prop.type === 'door') {
+      handlePropInteract(prop.id, () => {
+        setDoorAjar(true);
+        afterArrive();
+        window.setTimeout(() => onDoorExit(), 320);
+      });
+      return;
     }
     if (prop.type === 'nightstand') {
       handlePropInteract(prop.id, () => {
@@ -694,15 +823,13 @@ function SceneContent({
       });
       return;
     }
-    if (prop.type === 'lamp') {
-      handlePropInteract(prop.id, afterArrive);
-      return;
-    }
-    if (prop.type === 'door') {
-      handlePropInteract(prop.id, () => {
-        setDoorAjar(true);
-        afterArrive();
-        window.setTimeout(() => onDoorExit(), 320);
+
+    const prompt = promptForProp(prop, { curtainsOpen, lampOn });
+    if (prompt) {
+      openActionMenu(prompt.actionId, prompt.label, prompt.propId, {
+        x: prop.x,
+        y: prop.y + 0.9,
+        z: prop.z,
       });
       return;
     }
@@ -740,8 +867,17 @@ function SceneContent({
         curtainsOpen={curtainsOpen}
         windowOpen={windowOpen}
         interactive={interactive && !decorMode}
-        onToggleCurtains={() => patchState({ curtainsOpen: !curtainsOpen })}
-        onToggleWindow={() => patchState({ windowOpen: !windowOpen })}
+        onToggleCurtains={() => {
+          openActionMenu(
+            curtainsOpen ? 'close-curtains' : 'open-curtains',
+            curtainsOpen ? 'Close' : 'Open',
+            'curtain-l',
+            { x: -2.1, y: 1.35, z: -0.2 },
+          );
+        }}
+        onToggleWindow={() => {
+          openActionMenu('look-outside', 'Look outside', 'window', { x: -2.0, y: 1.35, z: -0.15 });
+        }}
       />
 
       <mesh
@@ -807,30 +943,20 @@ function SceneContent({
         );
       })}
 
-      {bedHint && !decorMode && (
-        <Html position={[-1.75, 1.15, -1.0]} center style={{ pointerEvents: 'none' }}>
-          <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-stone-700 shadow">
-            Rest · Nap · Bounce
-          </span>
-        </Html>
-      )}
-
       {!decorMode && (
         <InteriorPlayLayer
-          props={allProps}
-          playerPos={playerXZ}
-          moving={isMovingUi}
-          curtainsOpen={curtainsOpen}
-          windowOpen={windowOpen}
-          lampOn={lampOn}
-          theme={theme}
           decorMode={decorMode}
-          cozyMomentDoneToday={cozyMomentDoneToday}
-          cozyMomentDateKey={cozyMomentDateKey}
-          onCozyMomentComplete={onCozyMomentComplete}
-          onRequestAction={runPlayAction}
+          onAmbientToast={(label) => {
+            setHud((prev) => {
+              const next = { ...prev, ambientToast: label };
+              onHudChange?.(next);
+              return next;
+            });
+          }}
           onEmotion={setEmotion}
-          onBubble={showBubble}
+          onShowToyAction={(world) => {
+            openActionMenu('play-toy', 'Play', 'toy-ball', world);
+          }}
         />
       )}
 
@@ -851,10 +977,12 @@ function SceneContent({
             hatOverlay={hatOverlay}
             hatOffset={hatOffset}
             emotion={emotion}
-            bubble={bubble}
+            hideName={!!hud.speech || !!hud.action}
             showDebug={SHOW_INTERIOR_NAV_DEBUG}
           />
-          <ResidentCharacter name={residentName} emoji={residentEmoji} positionRef={npcPos} />
+          {!hideResident && (
+            <ResidentCharacter name={residentName} emoji={residentEmoji} positionRef={npcPos} />
+          )}
         </>
       )}
     </>

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Paintbrush, Shirt } from 'lucide-react';
 import type { VillageHouse } from '../../../models';
@@ -16,6 +16,13 @@ import { applyFurnitureLayout, validateDecorWalkPaths } from '../../../services/
 import { addFurniturePlacement, placementsToInteriorProps } from '../../../features/shop/services/furnitureService';
 import { getShopItem } from '../../../features/shop/data/shopCatalog';
 import { DecorModePanel } from './DecorModePanel';
+import {
+  EMPTY_INTERIOR_HUD,
+  InteriorHudOverlay,
+  type InteriorHudState,
+} from './InteriorHudOverlay';
+import { cozyMomentForDate } from '../../../services/interiorPlayService';
+import type { InteriorPlayActionId } from '../../../services/interiorPlayService';
 
 const CozyHouseCanvas = lazy(() =>
   import('./three/CozyHouseScene').then((m) => ({ default: m.CozyHouseCanvas })),
@@ -77,6 +84,11 @@ export function HouseInteriorScene({
   /** Local drafts so drag does not persist every frame */
   const [draftLayout, setDraftLayout] = useState<HouseFurniturePose[]>([]);
   const [draftPlacements, setDraftPlacements] = useState<FurniturePlacement[]>([]);
+  const [hud, setHud] = useState<InteriorHudState>(EMPTY_INTERIOR_HUD);
+  const [cozyOpen, setCozyOpen] = useState(false);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const actionConfirmRef = useRef<((actionId: InteriorPlayActionId, propId: string) => void) | null>(null);
+  const dismissActionRef = useRef<(() => void) | null>(null);
 
   const sceneConfig = useMemo(
     () => getInteriorSceneConfig(house.id, house.ownerId, house.ownerName),
@@ -96,6 +108,8 @@ export function HouseInteriorScene({
     setShowShop(false);
     setDecorMode(true);
     setSelectedPropId(null);
+    setHud(EMPTY_INTERIOR_HUD);
+    setCozyOpen(false);
   };
 
   const [decorWarning, setDecorWarning] = useState<string | null>(null);
@@ -106,6 +120,24 @@ export function HouseInteriorScene({
   );
   const cozyMomentDateKey = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const cozyMomentDoneToday = houseProgress.cozyMomentCompletedDate === cozyMomentDateKey;
+  const cozyMoment = useMemo(() => cozyMomentForDate(cozyMomentDateKey), [cozyMomentDateKey]);
+
+  const handleCozyMomentComplete = useCallback(
+    (actionId: InteriorPlayActionId) => {
+      if (cozyMomentDoneToday) return;
+      if (actionId !== cozyMoment.actionId) return;
+      onCozyMomentComplete?.();
+    },
+    [cozyMoment.actionId, cozyMomentDoneToday, onCozyMomentComplete],
+  );
+
+  const handleConfirmAction = useCallback((actionId: InteriorPlayActionId, propId: string) => {
+    actionConfirmRef.current?.(actionId, propId);
+  }, []);
+
+  const handleDismissAction = useCallback(() => {
+    dismissActionRef.current?.();
+  }, []);
 
   const closeDecor = (save: boolean) => {
     if (save) {
@@ -168,6 +200,23 @@ export function HouseInteriorScene({
         <div className="min-w-0 text-center">
           <p className="truncate text-sm font-semibold text-stone-800">{house.label}</p>
           <p className="truncate text-[10px] font-medium text-stone-500">{themeName}</p>
+          {!decorMode && !cozyMomentDoneToday && (
+            <button
+              type="button"
+              onClick={() => setCozyOpen((v) => !v)}
+              className="mx-auto mt-1 max-w-[min(220px,70vw)] rounded-2xl border-0 bg-white/90 px-2.5 py-1 text-left shadow-sm ring-1 ring-emerald-100"
+            >
+              <span className="flex items-center justify-center gap-1 whitespace-nowrap text-[10px] font-bold text-emerald-800">
+                <span aria-hidden>🌿</span>
+                Cozy Moment
+              </span>
+              {cozyOpen && (
+                <span className="mt-0.5 block whitespace-normal text-center text-[10px] font-medium leading-snug text-stone-600">
+                  {cozyMoment.label}
+                </span>
+              )}
+            </button>
+          )}
         </div>
         {isPlayerHouse ? (
           <div className="flex gap-1.5">
@@ -219,6 +268,7 @@ export function HouseInteriorScene({
       )}
 
       <div
+        ref={viewportRef}
         className="relative min-h-0 w-full flex-1 touch-none overscroll-none"
         style={{ touchAction: 'none' }}
       >
@@ -252,9 +302,21 @@ export function HouseInteriorScene({
             onPatchInteriorState={onPatchInteriorState}
             cozyMomentDoneToday={cozyMomentDoneToday}
             cozyMomentDateKey={cozyMomentDateKey}
-            onCozyMomentComplete={onCozyMomentComplete}
+            onCozyMomentComplete={handleCozyMomentComplete}
+            hideResident={isPlayerHouse}
+            onHudChange={setHud}
+            actionConfirmRef={actionConfirmRef}
+            dismissActionRef={dismissActionRef}
           />
         </Suspense>
+        {!decorMode && (
+          <InteriorHudOverlay
+            hud={hud}
+            viewportRef={viewportRef}
+            onConfirmAction={handleConfirmAction}
+            onDismissAction={handleDismissAction}
+          />
+        )}
         {!decorMode && (
           <p className="pointer-events-none absolute bottom-2 left-0 right-0 z-10 text-center text-[10px] text-stone-500/80">
             Tap the floor to walk · Tap objects to interact · Tap the door to leave

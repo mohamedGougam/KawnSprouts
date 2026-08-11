@@ -208,6 +208,7 @@ export function CozyPropMesh({
       fn?.();
     };
     if (onInteract) {
+      bump();
       onInteract(afterArrive);
       return;
     }
