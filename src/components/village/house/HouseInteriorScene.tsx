@@ -57,7 +57,6 @@ export function HouseInteriorScene({
   onRequestExit,
   furniturePlacements = [],
   shopInventory = [],
-  onPlaceFurniture,
   onUpdatePlacements,
   onUpdateLayout,
   onSellItem,
