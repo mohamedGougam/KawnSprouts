@@ -1,20 +1,22 @@
-/** Diorama world units — character height ~0.75 */
-export const DIORAMA_FLOOR_W = 5.8;
-export const DIORAMA_FLOOR_D = 5.0;
-export const DIORAMA_WALL_H = 2.45;
-export const DIORAMA_DOME_R = 2.35;
+/** Compact cutaway diorama — character height ~0.72 */
+export const DIORAMA_FLOOR_W = 4.4;
+export const DIORAMA_FLOOR_D = 3.8;
+export const DIORAMA_WALL_H = 2.35;
+export const DIORAMA_WALL_THICK = 0.22;
+export const DIORAMA_BASE_H = 0.18;
 
-/** Dollhouse orthographic camera — frustum fit handled in InteriorCamera.tsx */
-export const CAMERA_POS = { x: 4.8, y: 4.6, z: 4.8 };
-export const CAMERA_LOOK = { x: 0, y: 0.55, z: 0.12 };
+/**
+ * Orthographic dollhouse camera (~35° elevated isometric).
+ * Slightly more top-down than classic 45° so the floor reads clearly.
+ */
+export const CAMERA_POS = { x: 4.2, y: 5.1, z: 4.6 };
+export const CAMERA_LOOK = { x: 0, y: 0.45, z: 0.05 };
 
-/** Character sizing inside the diorama (world units ≈ 0.72 tall) */
 export const INTERIOR_CHARACTER_HEIGHT = 0.72;
-export const INTERIOR_MARKER_DISTANCE = 13.5;
-export const INTERIOR_MARKER_SCALE = 0.62;
-export const INTERIOR_FLOOR_CLICK_RADIUS = 2.75;
-export const INTERIOR_SHADOW_RADIUS = 0.14;
+export const INTERIOR_MARKER_DISTANCE = 12.8;
+export const INTERIOR_MARKER_SCALE = 0.68;
+export const INTERIOR_FLOOR_CLICK_RADIUS = 2.35;
+export const INTERIOR_SHADOW_RADIUS = 0.16;
 
-/** Canvas render scale — sharper on retina / when the view fills the screen */
 export const INTERIOR_DPR_MIN = 1.5;
 export const INTERIOR_DPR_MAX = 2.5;

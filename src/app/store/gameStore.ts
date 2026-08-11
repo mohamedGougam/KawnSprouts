@@ -53,7 +53,7 @@ import {
   dismountVehicle,
 } from '../../features/shop/services/cosmeticService';
 import { addFurniturePlacement } from '../../features/shop/services/furnitureService';
-import type { ShopCategory } from '../../features/shop/models/shopTypes';
+import type { FurniturePlacement, ShopCategory } from '../../features/shop/models/shopTypes';
 
 // Mutable so AppRouter can swap in the API-backed repository at runtime.
 // Default: localStorage (works everywhere, no auth required).
@@ -169,6 +169,8 @@ interface GameStore extends PersistedGameState {
   mountShopVehicle: () => void;
   dismountShopVehicle: () => void;
   placeShopFurniture: (itemId: string, slotIndex?: number) => { success: boolean; message?: string };
+  setFurniturePlacements: (placements: FurniturePlacement[]) => void;
+  setHouseFurnitureLayout: (layout: import('../../models').HouseFurniturePose[]) => void;
   completeShopTutorial: () => void;
   setShopLastCategory: (cat: ShopCategory) => void;
 }
@@ -1355,6 +1357,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ furniturePlacements: addFurniturePlacement(s.furniturePlacements, itemId, slotIndex) });
     get().persist();
     return { success: true, message: `${item.name} placed in your cottage!` };
+  },
+
+  setFurniturePlacements: (placements) => {
+    set({ furniturePlacements: placements });
+    get().persist();
+  },
+
+  setHouseFurnitureLayout: (layout) => {
+    const s = get();
+    set({
+      houseProgress: {
+        ...s.houseProgress,
+        furnitureLayout: layout,
+      },
+    });
+    get().persist();
   },
 
   completeShopTutorial: () => {

@@ -12,8 +12,8 @@ import {
 } from '../../../services/houseAudioService';
 import { HouseInteriorScene } from './HouseInteriorScene';
 import type { AtmosphereState } from '../../../services/atmosphereService';
-import type { CurrencyBalance, HouseProgress, SproutColor } from '../../../models';
-import type { FurniturePlacement } from '../../../features/shop/models/shopTypes';
+import type { CurrencyBalance, HouseFurniturePose, HouseProgress, SproutColor } from '../../../models';
+import type { FurniturePlacement, OwnedShopItem } from '../../../features/shop/models/shopTypes';
 
 export type HouseExperiencePhase = 'idle' | 'interior';
 
@@ -33,6 +33,10 @@ interface HouseExperienceLayerProps {
   onBuyItem: (id: string) => { success: boolean; message?: string };
   onRequestExit: () => void;
   furniturePlacements?: FurniturePlacement[];
+  shopInventory?: OwnedShopItem[];
+  onPlaceFurniture?: (itemId: string, slotIndex?: number) => { success: boolean; message?: string };
+  onUpdatePlacements?: (placements: FurniturePlacement[]) => void;
+  onUpdateLayout?: (layout: HouseFurniturePose[]) => void;
   hatOverlay?: string | null;
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
 }
@@ -104,6 +108,10 @@ export function HouseExperienceLayer({
   onRequestExit,
   onBuyItem,
   furniturePlacements = [],
+  shopInventory = [],
+  onPlaceFurniture,
+  onUpdatePlacements,
+  onUpdateLayout,
   hatOverlay,
   hatOffset,
 }: HouseExperienceLayerProps & { fade: number }) {
@@ -136,7 +144,7 @@ export function HouseExperienceLayer({
       animate={{ opacity: fade }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
       style={{
-        background: 'linear-gradient(180deg, #3d2e24 0%, #2a1f18 45%, #1a1410 100%)',
+        background: 'linear-gradient(165deg, #d8f0e8 0%, #f5e6c8 45%, #f0d4c8 100%)',
       }}
     >
       {definition && (
@@ -154,6 +162,10 @@ export function HouseExperienceLayer({
           onBuyItem={onBuyItem}
           onRequestExit={onRequestExit}
           furniturePlacements={furniturePlacements}
+          shopInventory={shopInventory}
+          onPlaceFurniture={onPlaceFurniture}
+          onUpdatePlacements={onUpdatePlacements}
+          onUpdateLayout={onUpdateLayout}
           hatOverlay={hatOverlay}
           hatOffset={hatOffset}
         />

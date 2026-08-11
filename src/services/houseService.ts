@@ -53,7 +53,7 @@ export function buyHouseItem(
   return {
     balance: nextBalance,
     transactions: nextTransactions,
-    progress: { ownedItemIds: [...progress.ownedItemIds, item.id] },
+    progress: { ...progress, ownedItemIds: [...progress.ownedItemIds, item.id] },
     success: true,
   };
 }

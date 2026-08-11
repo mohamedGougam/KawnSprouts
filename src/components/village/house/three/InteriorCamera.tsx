@@ -4,10 +4,10 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CAMERA_LOOK, CAMERA_POS } from './roomConstants';
 
-/** Frustum fit for the playable floor (keeps the roof from dominating mobile). */
-export const SCENE_VIEW_WIDTH = 4.85;
-export const SCENE_VIEW_HEIGHT = 3.35;
-export const SCENE_VIEW_ZOOM = 1.12;
+/** Frustum fit — room fills most of the mobile viewport as a miniature set. */
+export const SCENE_VIEW_WIDTH = 4.35;
+export const SCENE_VIEW_HEIGHT = 3.55;
+export const SCENE_VIEW_ZOOM = 1.18;
 
 function fitOrthoToScene(camera: THREE.OrthographicCamera, width: number, height: number) {
   camera.position.set(CAMERA_POS.x, CAMERA_POS.y, CAMERA_POS.z);

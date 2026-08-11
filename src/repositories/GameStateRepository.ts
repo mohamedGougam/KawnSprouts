@@ -61,6 +61,7 @@ export class LocalStorageGameStateRepository implements GameStateRepository {
     if (merged.currency.diamonds === undefined) merged.currency.diamonds = 0;
     if (merged.currency.gold === undefined) merged.currency.gold = 0;
     if (!merged.houseProgress) merged.houseProgress = defaults.houseProgress;
+    if (!merged.houseProgress.furnitureLayout) merged.houseProgress.furnitureLayout = [];
     if (!merged.treasureCollection) merged.treasureCollection = defaults.treasureCollection;
     if (!merged.shopInventory) merged.shopInventory = defaults.shopInventory;
     if (!merged.equippedCosmetics) merged.equippedCosmetics = defaults.equippedCosmetics;

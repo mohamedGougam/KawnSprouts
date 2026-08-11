@@ -296,8 +296,17 @@ export interface CurrencyBalance {
   gold: number;
 }
 
+export interface HouseFurniturePose {
+  propId: string;
+  x: number;
+  z: number;
+  rotation?: number;
+}
+
 export interface HouseProgress {
   ownedItemIds: string[];
+  /** Player overrides for movable cottage furniture positions */
+  furnitureLayout?: HouseFurniturePose[];
 }
 
 export type {
