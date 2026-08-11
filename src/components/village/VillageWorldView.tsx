@@ -65,6 +65,7 @@ import {
   unlockAudio,
   playWorldSound,
   playObjectSound,
+  playTreasureSplash,
 } from '../../services/audioService';
 import {
   TERMINOLOGY,
@@ -116,6 +117,7 @@ export function VillageWorldView() {
   const placeShopFurniture = useGameStore((s) => s.placeShopFurniture);
   const setFurniturePlacements = useGameStore((s) => s.setFurniturePlacements);
   const setHouseFurnitureLayout = useGameStore((s) => s.setHouseFurnitureLayout);
+  const sellShopItem = useGameStore((s) => s.sellShopItem);
   const mountShopVehicle = useGameStore((s) => s.mountShopVehicle);
   const dismountShopVehicle = useGameStore((s) => s.dismountShopVehicle);
   const setVillageThreadOpen = useGameStore((s) => s.setVillageThreadOpen);
@@ -566,9 +568,21 @@ export function VillageWorldView() {
                   onCollect={() => {
                     const result = collectTreasure(treasure.id);
                     if (result.success) {
-                      if (soundEnabled) playWorldSound('chime', treasure.position, displayPos);
-                      setCollectMsg(`+${treasure.amount} ${treasure.type === 'diamond' ? '💎' : '🪙'}`);
-                      setTimeout(() => setCollectMsg(''), 2000);
+                      if (soundEnabled) {
+                        playTreasureSplash(treasure.type, true);
+                      }
+                      const icon =
+                        treasure.type === 'jar' || treasure.type === 'gold'
+                          ? '🪙'
+                          : '💎';
+                      const label =
+                        treasure.type === 'jar'
+                          ? 'from the jar'
+                          : treasure.type === 'gem-rock'
+                            ? 'from the gem rock'
+                            : '';
+                      setCollectMsg(`+${treasure.amount} ${icon} ${label}`.trim());
+                      setTimeout(() => setCollectMsg(''), 2200);
                     }
                   }}
                 />
@@ -916,6 +930,7 @@ export function VillageWorldView() {
         onPlaceFurniture={(id, slot) => placeShopFurniture(id, slot)}
         onUpdatePlacements={(next) => setFurniturePlacements(next)}
         onUpdateLayout={(layout) => setHouseFurnitureLayout(layout)}
+        onSellItem={(id) => sellShopItem(id)}
         hatOverlay={hatDisplay}
         hatOffset={
           hatAttach

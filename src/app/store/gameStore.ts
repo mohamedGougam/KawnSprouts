@@ -41,6 +41,7 @@ import { collectTreasure as collectTreasureService, ensureTreasureDay } from '..
 import { buyHouseItem as buyHouseItemService } from '../../services/houseService';
 import {
   purchaseShopItem as executeShopPurchase,
+  sellShopItem as executeShopSell,
 } from '../../features/shop/services/shopService';
 import { getShopItem } from '../../features/shop/data/shopCatalog';
 import {
@@ -161,6 +162,7 @@ interface GameStore extends PersistedGameState {
   purchaseShopItem: (itemId: string) =>
     | { success: true; itemId: string; message?: string }
     | { success: false; reason: string; message: string; missing?: number; currency?: string };
+  sellShopItem: (itemId: string) => { success: boolean; message?: string };
   equipShopHat: (hatId: string | null) => void;
   previewShopHat: (hatId: string | null) => void;
   clearShopHatPreview: () => void;
@@ -360,59 +362,49 @@ export const useGameStore = create<GameStore>((set, get) => ({
     get().persist();
   },
 
-  persist: (() => {
-    let _debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    return () => {
-      const s = get();
-      const state: PersistedGameState = {
-        version: s.version,
-        onboardingComplete: s.onboardingComplete,
-        player: s.player,
-        sprout: s.sprout,
-        garden: s.garden,
-        decorations: s.decorations,
-        flowers: s.flowers,
-        butterflies: s.butterflies,
-        friends: s.friends,
-        inventory: s.inventory,
-        giftTransactions: s.giftTransactions,
-        unopenedGiftCount: s.unopenedGiftCount,
-        missions: s.missions,
-        streak: s.streak,
-        currency: s.currency,
-        currencyTransactions: s.currencyTransactions,
-        notifications: s.notifications,
-        settings: s.settings,
-        activityCooldowns: s.activityCooldowns,
-        friendDailyLimits: s.friendDailyLimits,
-        lastActiveAt: s.lastActiveAt,
-        welcomeBackShown: s.welcomeBackShown,
-        activityLog: s.activityLog,
-        stats: s.stats,
-        lastWateredAt: s.lastWateredAt,
-        villagePosition: s.villagePosition,
-        discoveredWorldObjects: s.discoveredWorldObjects,
-        discoveredSecrets: s.discoveredSecrets,
-        villageMessages: s.villageMessages,
-        houseProgress: s.houseProgress,
-        treasureCollection: s.treasureCollection,
-        shopInventory: s.shopInventory,
-        equippedCosmetics: s.equippedCosmetics,
-        equippedVehicle: s.equippedVehicle,
-        furniturePlacements: s.furniturePlacements,
-        shopPurchaseHistory: s.shopPurchaseHistory,
-        shopState: s.shopState,
-      };
-      // Debounce: wait 2s after last change before writing.
-      // localStorage is always written immediately via KawnApiGameStateRepository;
-      // the debounce only delays the network push to avoid hammering the API.
-      if (_debounceTimer !== null) clearTimeout(_debounceTimer);
-      _debounceTimer = setTimeout(() => {
-        _repo.save(state);
-        _debounceTimer = null;
-      }, 2_000);
+  persist: () => {
+    const s = get();
+    const state: PersistedGameState = {
+      version: s.version,
+      onboardingComplete: s.onboardingComplete,
+      player: s.player,
+      sprout: s.sprout,
+      garden: s.garden,
+      decorations: s.decorations,
+      flowers: s.flowers,
+      butterflies: s.butterflies,
+      friends: s.friends,
+      inventory: s.inventory,
+      giftTransactions: s.giftTransactions,
+      unopenedGiftCount: s.unopenedGiftCount,
+      missions: s.missions,
+      streak: s.streak,
+      currency: s.currency,
+      currencyTransactions: s.currencyTransactions,
+      notifications: s.notifications,
+      settings: s.settings,
+      activityCooldowns: s.activityCooldowns,
+      friendDailyLimits: s.friendDailyLimits,
+      lastActiveAt: s.lastActiveAt,
+      welcomeBackShown: s.welcomeBackShown,
+      activityLog: s.activityLog,
+      stats: s.stats,
+      lastWateredAt: s.lastWateredAt,
+      villagePosition: s.villagePosition,
+      discoveredWorldObjects: s.discoveredWorldObjects,
+      discoveredSecrets: s.discoveredSecrets,
+      villageMessages: s.villageMessages,
+      houseProgress: s.houseProgress,
+      treasureCollection: s.treasureCollection,
+      shopInventory: s.shopInventory,
+      equippedCosmetics: s.equippedCosmetics,
+      equippedVehicle: s.equippedVehicle,
+      furniturePlacements: s.furniturePlacements,
+      shopPurchaseHistory: s.shopPurchaseHistory,
+      shopState: s.shopState,
     };
-  })(),
+    _repo.save(state);
+  },
 
   resetPrototype: () => {
     _repo.clear();
@@ -1314,6 +1306,40 @@ export const useGameStore = create<GameStore>((set, get) => ({
     get().persist();
     get().trackMissionAction('purchaseShopItem');
     return { success: true, itemId, message: `${item.name} is now yours!` };
+  },
+
+  sellShopItem: (itemId) => {
+    const s = get();
+    const result = executeShopSell(itemId, {
+      balance: s.currency,
+      transactions: s.currencyTransactions,
+      inventory: s.shopInventory,
+      playerLevel: s.player.level,
+      butterfliesDiscovered: s.stats.butterfliesDiscovered,
+      furniturePlacements: s.furniturePlacements,
+    });
+    if (!result.success) return { success: false, message: result.message };
+
+    const nextCosmetics =
+      s.equippedCosmetics.hatId === itemId
+        ? { ...s.equippedCosmetics, hatId: null }
+        : s.equippedCosmetics;
+    const nextVehicle =
+      s.equippedVehicle.vehicleId === itemId
+        ? { vehicleId: null, mounted: false }
+        : s.equippedVehicle;
+
+    set({
+      currency: result.balance,
+      currencyTransactions: result.transactions,
+      shopInventory: result.inventory,
+      furniturePlacements: result.furniturePlacements,
+      equippedCosmetics: nextCosmetics,
+      equippedVehicle: nextVehicle,
+      notifications: addNotification(s, result.message, 'info'),
+    });
+    get().persist();
+    return { success: true, message: result.message };
   },
 
   equipShopHat: (hatId) => {

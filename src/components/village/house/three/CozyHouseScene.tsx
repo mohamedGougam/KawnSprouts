@@ -225,6 +225,22 @@ function SceneContent({
   layoutRef.current = furnitureLayout;
   placementsRef.current = furniturePlacements;
 
+  const renderProps = useMemo(() => {
+    const built = buildHouseInteriorProps(
+      scene.props.filter((p) => p.type !== 'window'),
+      ownedItemIds,
+    );
+    return applyFurnitureLayout(built, furnitureLayout);
+  }, [scene.props, ownedItemIds, furnitureLayout]);
+
+  const shopProps = useMemo(
+    () => placementsToInteriorProps(furniturePlacements),
+    [furniturePlacements],
+  );
+  const allProps = useMemo(() => [...renderProps, ...shopProps], [renderProps, shopProps]);
+  const allPropsRef = useRef(allProps);
+  allPropsRef.current = allProps;
+
   const moveSelectedTo = (x: number, z: number) => {
     const id = draggingId.current ?? selectedPropId;
     if (!id) return;
@@ -238,7 +254,7 @@ function SceneContent({
     }
 
     if (!onUpdateLayout) return;
-    const prop = scene.props.find((p) => p.id === id);
+    const prop = allPropsRef.current.find((p) => p.id === id);
     const existing = layoutRef.current.find((p) => p.propId === id);
     onUpdateLayout(
       upsertFurniturePose(
@@ -298,20 +314,6 @@ function SceneContent({
     targetPos.current.set(next.x, 0.02, next.z);
   };
 
-  const renderProps = useMemo(() => {
-    const built = buildHouseInteriorProps(
-      scene.props.filter((p) => p.type !== 'window'),
-      ownedItemIds,
-    );
-    return applyFurnitureLayout(built, furnitureLayout);
-  }, [scene.props, ownedItemIds, furnitureLayout]);
-
-  const shopProps = useMemo(
-    () => placementsToInteriorProps(furniturePlacements),
-    [furniturePlacements],
-  );
-  const allProps = useMemo(() => [...renderProps, ...shopProps], [renderProps, shopProps]);
-
   return (
     <>
       <InteriorCameraRig />
@@ -320,11 +322,21 @@ function SceneContent({
 
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0.005, 0]}
+        position={[0, decorMode ? 0.08 : 0.005, 0]}
         onClick={onFloorClick}
+        onPointerDown={(e) => {
+          if (!decorMode || !selectedPropId) return;
+          e.stopPropagation();
+          draggingId.current = selectedPropId;
+          try {
+            gl.domElement.setPointerCapture(e.pointerId);
+          } catch {
+            /* ignore */
+          }
+        }}
         receiveShadow
       >
-        <planeGeometry args={[DIORAMA_FLOOR_W - 0.2, DIORAMA_FLOOR_D - 0.2]} />
+        <planeGeometry args={[DIORAMA_FLOOR_W + 0.4, DIORAMA_FLOOR_D + 0.4]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 
@@ -345,9 +357,14 @@ function SceneContent({
             selected={selectedPropId === prop.id}
             movable={movable}
             onDecorSelect={(id) => onSelectProp?.(id)}
-            onDecorPointerDown={(id) => {
+            onDecorPointerDown={(id, e) => {
               draggingId.current = id;
               onSelectProp?.(id);
+              try {
+                gl.domElement.setPointerCapture(e.pointerId);
+              } catch {
+                /* ignore */
+              }
             }}
             onLampToggle={() => setLampOn((v) => !v)}
             onDoorExit={prop.type === 'door' ? onDoorExit : undefined}

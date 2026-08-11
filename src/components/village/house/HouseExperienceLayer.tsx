@@ -37,6 +37,7 @@ interface HouseExperienceLayerProps {
   onPlaceFurniture?: (itemId: string, slotIndex?: number) => { success: boolean; message?: string };
   onUpdatePlacements?: (placements: FurniturePlacement[]) => void;
   onUpdateLayout?: (layout: HouseFurniturePose[]) => void;
+  onSellItem?: (itemId: string) => { success: boolean; message?: string };
   hatOverlay?: string | null;
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
 }
@@ -112,6 +113,7 @@ export function HouseExperienceLayer({
   onPlaceFurniture,
   onUpdatePlacements,
   onUpdateLayout,
+  onSellItem,
   hatOverlay,
   hatOffset,
 }: HouseExperienceLayerProps & { fade: number }) {
@@ -166,6 +168,7 @@ export function HouseExperienceLayer({
           onPlaceFurniture={onPlaceFurniture}
           onUpdatePlacements={onUpdatePlacements}
           onUpdateLayout={onUpdateLayout}
+          onSellItem={onSellItem}
           hatOverlay={hatOverlay}
           hatOffset={hatOffset}
         />

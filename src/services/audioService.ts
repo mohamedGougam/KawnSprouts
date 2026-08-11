@@ -379,3 +379,61 @@ export function unlockAudio() {
 export function isAmbientMusicPlaying() {
   return isMusicPlaying;
 }
+
+export type ActivitySoundId = 'water' | 'feed' | 'quiet' | 'song' | 'claim' | 'tap';
+
+/** Soft UI / activity SFX for the Activities page (non-spatial). */
+export function playActivitySound(id: ActivitySoundId, enabled = true) {
+  if (!enabled) return;
+  unlockAudio();
+  if (!canPlay('sfx')) return;
+
+  switch (id) {
+    case 'water':
+      playToneSpatial(220, 0.16, 'sine', 0.11, -0.15);
+      setTimeout(() => playToneSpatial(320, 0.14, 'triangle', 0.09, 0.1), 70);
+      setTimeout(() => playToneSpatial(480, 0.1, 'sine', 0.06, 0), 140);
+      break;
+    case 'feed':
+      playToneSpatial(880, 0.09, 'sine', 0.1, -0.2);
+      setTimeout(() => playToneSpatial(1040, 0.08, 'sine', 0.08, 0.15), 55);
+      setTimeout(() => playToneSpatial(720, 0.1, 'triangle', 0.07, 0), 130);
+      break;
+    case 'quiet':
+      playToneSpatial(392, 0.35, 'sine', 0.08, 0);
+      setTimeout(() => playToneSpatial(523, 0.4, 'sine', 0.06, 0.05), 160);
+      break;
+    case 'song':
+      playToneSpatial(523, 0.18, 'triangle', 0.1, 0);
+      setTimeout(() => playToneSpatial(659, 0.16, 'sine', 0.08, 0.1), 90);
+      break;
+    case 'claim':
+      playToneSpatial(523, 0.12, 'sine', 0.1, -0.1);
+      setTimeout(() => playToneSpatial(659, 0.14, 'sine', 0.09, 0), 70);
+      setTimeout(() => playToneSpatial(784, 0.2, 'sine', 0.08, 0.1), 150);
+      break;
+    case 'tap':
+      playToneSpatial(640, 0.07, 'sine', 0.07, 0);
+      break;
+  }
+}
+
+/** Coin-jar / gem-rock collect splash */
+export function playTreasureSplash(kind: 'jar' | 'gem-rock' | 'diamond' | 'gold', enabled = true) {
+  if (!enabled) return;
+  unlockAudio();
+  if (!canPlay('sfx')) return;
+
+  if (kind === 'jar' || kind === 'gold') {
+    playToneSpatial(520, 0.1, 'sine', 0.12, -0.2);
+    setTimeout(() => playToneSpatial(660, 0.1, 'sine', 0.11, 0), 50);
+    setTimeout(() => playToneSpatial(780, 0.12, 'triangle', 0.1, 0.15), 100);
+    setTimeout(() => playToneSpatial(920, 0.14, 'sine', 0.08, 0.05), 160);
+    setTimeout(() => playToneSpatial(480, 0.18, 'triangle', 0.07, -0.1), 220);
+  } else {
+    playToneSpatial(740, 0.12, 'sine', 0.12, -0.15);
+    setTimeout(() => playToneSpatial(980, 0.14, 'sine', 0.11, 0.1), 60);
+    setTimeout(() => playToneSpatial(1180, 0.16, 'triangle', 0.09, 0), 130);
+    setTimeout(() => playToneSpatial(880, 0.2, 'sine', 0.07, 0.05), 210);
+  }
+}

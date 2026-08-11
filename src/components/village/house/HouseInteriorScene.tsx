@@ -12,6 +12,8 @@ import type { CurrencyBalance, HouseFurniturePose, HouseProgress, SproutColor } 
 import type { FurniturePlacement, OwnedShopItem } from '../../../features/shop/models/shopTypes';
 import { playHouseSound } from '../../../services/houseAudioService';
 import { applyFurnitureLayout } from '../../../services/houseLayoutService';
+import { addFurniturePlacement } from '../../../features/shop/services/furnitureService';
+import { getShopItem } from '../../../features/shop/data/shopCatalog';
 import { DecorModePanel } from './DecorModePanel';
 
 const CozyHouseCanvas = lazy(() =>
@@ -36,6 +38,7 @@ interface HouseInteriorSceneProps {
   onPlaceFurniture?: (itemId: string, slotIndex?: number) => { success: boolean; message?: string };
   onUpdatePlacements?: (placements: FurniturePlacement[]) => void;
   onUpdateLayout?: (layout: HouseFurniturePose[]) => void;
+  onSellItem?: (itemId: string) => { success: boolean; message?: string };
   hatOverlay?: string | null;
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
 }
@@ -57,6 +60,7 @@ export function HouseInteriorScene({
   onPlaceFurniture,
   onUpdatePlacements,
   onUpdateLayout,
+  onSellItem,
   hatOverlay,
   hatOffset,
 }: HouseInteriorSceneProps) {
@@ -64,21 +68,46 @@ export function HouseInteriorScene({
   const [decorMode, setDecorMode] = useState(false);
   const [selectedPropId, setSelectedPropId] = useState<string | null>(null);
   const [randomEvent, setRandomEvent] = useState<HouseRandomEvent | null>(null);
+  /** Local drafts so drag does not persist every frame */
+  const [draftLayout, setDraftLayout] = useState<HouseFurniturePose[]>([]);
+  const [draftPlacements, setDraftPlacements] = useState<FurniturePlacement[]>([]);
 
   const sceneConfig = useMemo(
     () => getInteriorSceneConfig(house.id, house.ownerId, house.ownerName),
     [house.id, house.ownerId, house.ownerName],
   );
   const themeName = getHouseTheme(house.id).name;
-  const furnitureLayout = houseProgress.furnitureLayout ?? [];
+  const savedLayout = houseProgress.furnitureLayout ?? [];
+  const playerPlacements = isPlayerHouse ? furniturePlacements : [];
+
+  const activeLayout = decorMode ? draftLayout : savedLayout;
+  const activePlacements = decorMode ? draftPlacements : playerPlacements;
+
+  const openDecor = () => {
+    if (!isPlayerHouse) return;
+    setDraftLayout([...(houseProgress.furnitureLayout ?? [])]);
+    setDraftPlacements([...furniturePlacements]);
+    setShowShop(false);
+    setDecorMode(true);
+    setSelectedPropId(null);
+  };
+
+  const closeDecor = (save: boolean) => {
+    if (save) {
+      onUpdateLayout?.(draftLayout);
+      onUpdatePlacements?.(draftPlacements);
+    }
+    setDecorMode(false);
+    setSelectedPropId(null);
+  };
 
   const selectedPose = useMemo(() => {
     if (!selectedPropId || selectedPropId.startsWith('shop-')) return null;
-    const laid = applyFurnitureLayout(sceneConfig.props, furnitureLayout);
+    const laid = applyFurnitureLayout(sceneConfig.props, activeLayout);
     const prop = laid.find((p) => p.id === selectedPropId);
     if (!prop) return null;
     return { x: prop.x, z: prop.z, rotation: prop.rotation };
-  }, [selectedPropId, sceneConfig.props, furnitureLayout]);
+  }, [selectedPropId, sceneConfig.props, activeLayout]);
 
   const residentNpc = definition.rooms['living-room'].npcs[0];
   const residentEmoji = residentNpc?.emoji ?? '🏠';
@@ -120,10 +149,7 @@ export function HouseInteriorScene({
           <div className="flex gap-1.5">
             <button
               type="button"
-              onClick={() => {
-                setDecorMode(true);
-                setShowShop(false);
-              }}
+              onClick={openDecor}
               className="focus-ring flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-2 text-xs font-semibold text-stone-700 shadow-sm"
               aria-label="Decorate"
             >
@@ -177,14 +203,14 @@ export function HouseInteriorScene({
             residentEmoji={residentEmoji}
             interactive={!decorMode}
             onDoorExit={onRequestExit}
-            furniturePlacements={furniturePlacements}
+            furniturePlacements={activePlacements}
             ownedItemIds={isPlayerHouse ? houseProgress.ownedItemIds : []}
-            furnitureLayout={isPlayerHouse ? furnitureLayout : []}
+            furnitureLayout={isPlayerHouse ? activeLayout : []}
             decorMode={decorMode && isPlayerHouse}
             selectedPropId={selectedPropId}
             onSelectProp={setSelectedPropId}
-            onUpdateLayout={onUpdateLayout}
-            onUpdatePlacements={onUpdatePlacements}
+            onUpdateLayout={setDraftLayout}
+            onUpdatePlacements={setDraftPlacements}
             hatOverlay={hatOverlay}
             hatOffset={hatOffset}
           />
@@ -194,21 +220,42 @@ export function HouseInteriorScene({
             Tap the floor to walk · Tap objects to interact · Tap the door to leave
           </p>
         )}
-        {decorMode && isPlayerHouse && onPlaceFurniture && onUpdatePlacements && onUpdateLayout && (
+        {decorMode && isPlayerHouse && (
           <DecorModePanel
             inventory={shopInventory}
-            placements={furniturePlacements}
-            furnitureLayout={furnitureLayout}
+            placements={draftPlacements}
+            furnitureLayout={draftLayout}
             selectedPropId={selectedPropId}
             onSelectProp={setSelectedPropId}
-            onPlace={onPlaceFurniture}
-            onUpdatePlacements={onUpdatePlacements}
-            onUpdateLayout={onUpdateLayout}
-            selectedPose={selectedPose}
-            onClose={() => {
-              setDecorMode(false);
-              setSelectedPropId(null);
+            onPlace={(id) => {
+              const item = getShopItem(id);
+              if (!item?.placeable) return { success: false, message: 'This item cannot be placed.' };
+              if (!shopInventory.some((o) => o.itemId === id)) {
+                return { success: false, message: 'You do not own this item.' };
+              }
+              setDraftPlacements((prev) => addFurniturePlacement(prev, id));
+              return { success: true, message: `${item.name} placed — drag it to move.` };
             }}
+            onUpdatePlacements={setDraftPlacements}
+            onUpdateLayout={setDraftLayout}
+            onSellItem={(itemId) => {
+              const result = onSellItem?.(itemId) ?? { success: false, message: 'Sell unavailable.' };
+              if (result.success) {
+                setDraftPlacements((prev) => {
+                  const idx = prev.findIndex((p) => p.itemId === itemId);
+                  if (idx < 0) return prev;
+                  return prev.filter((_, i) => i !== idx);
+                });
+                if (selectedPropId?.startsWith('shop-')) {
+                  const still = draftPlacements.find((p) => `shop-${p.id}` === selectedPropId && p.itemId !== itemId);
+                  if (!still) setSelectedPropId(null);
+                }
+              }
+              return result;
+            }}
+            selectedPose={selectedPose}
+            onClose={() => closeDecor(true)}
+            onCancel={() => closeDecor(false)}
           />
         )}
       </div>

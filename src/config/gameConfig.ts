@@ -2,10 +2,10 @@ import type { GrowthStage } from '../models';
 import { waterYourKawniee } from './terminology';
 
 export const STORAGE_KEY = 'kawn-sprouts-game-state';
-export const STORAGE_VERSION = 9;
+export const STORAGE_VERSION = 10;
 
 /** Starting shop wallet for new players */
-export const STARTING_GOLD = 550;
+export const STARTING_GOLD = 3000;
 export const STARTING_DIAMONDS = 550;
 
 export const GROWTH_STAGE_THRESHOLDS: Record<GrowthStage, { min: number; max: number; label: string }> = {

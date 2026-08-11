@@ -49,6 +49,8 @@ export function ShopInteriorView({ onExit, soundEnabled, onPlaceFurniture, onEnt
   const stats = useGameStore((s) => s.stats);
   const equippedCosmetics = useGameStore((s) => s.equippedCosmetics);
   const equippedVehicle = useGameStore((s) => s.equippedVehicle);
+  const placeShopFurniture = useGameStore((s) => s.placeShopFurniture);
+  const sellShopItem = useGameStore((s) => s.sellShopItem);
   const purchaseShopItem = useGameStore((s) => s.purchaseShopItem);
   const equipShopHat = useGameStore((s) => s.equipShopHat);
   const previewShopHat = useGameStore((s) => s.previewShopHat);
@@ -57,7 +59,6 @@ export function ShopInteriorView({ onExit, soundEnabled, onPlaceFurniture, onEnt
   const equipAndRideShopVehicle = useGameStore((s) => s.equipAndRideShopVehicle);
   const completeShopTutorial = useGameStore((s) => s.completeShopTutorial);
   const setShopLastCategory = useGameStore((s) => s.setShopLastCategory);
-  const placeShopFurniture = useGameStore((s) => s.placeShopFurniture);
 
   const [category, setCategory] = useState<ShopCategory>(shopState.lastCategory);
   const [query, setQuery] = useState('');
@@ -410,6 +411,23 @@ export function ShopInteriorView({ onExit, soundEnabled, onPlaceFurniture, onEnt
                 {ownedIds.has(selected.id) && selected.placeable && (
                   <button type="button" onClick={() => { placeShopFurniture(selected.id); onEnterPlayerHouse?.(); }} className="focus-ring flex-1 rounded-2xl bg-orange-300 py-3 text-sm font-bold text-orange-950">
                     Place in home
+                  </button>
+                )}
+                {ownedIds.has(selected.id) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const r = sellShopItem(selected.id);
+                      setFeedback(r.message ?? (r.success ? 'Sold!' : 'Could not sell.'));
+                      setMomoLine(r.success ? 'Thank you for returning it — here are your coins.' : 'Hmm, that did not work.');
+                      if (r.success) {
+                        setSelected(null);
+                        setPreviewMode(false);
+                      }
+                    }}
+                    className="focus-ring flex-1 rounded-2xl bg-amber-100 py-3 text-sm font-bold text-amber-900"
+                  >
+                    Sell (+{Math.max(1, Math.round(selected.price * 0.8))} {selected.currencyType === 'gold' ? '🪙' : '💎'})
                   </button>
                 )}
               </div>

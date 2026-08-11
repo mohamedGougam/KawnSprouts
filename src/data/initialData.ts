@@ -1,5 +1,5 @@
 import { PLAYER_DEFAULT_POSITION } from '../config/villageConfig';
-import { STARTING_DIAMONDS, STARTING_GOLD } from '../config/gameConfig';
+import { STARTING_DIAMONDS, STARTING_GOLD, STORAGE_VERSION } from '../config/gameConfig';
 import type {
   Butterfly,
   Flower,
@@ -114,7 +114,7 @@ export const INITIAL_INVENTORY: InventoryItem[] = [
 export function createDefaultState(): PersistedGameState {
   const now = new Date().toISOString();
   return {
-    version: 1,
+    version: STORAGE_VERSION,
     onboardingComplete: false,
     player: { ...DEFAULT_PLAYER },
     sprout: { ...DEFAULT_SPROUT, status: { ...DEFAULT_SPROUT.status } },

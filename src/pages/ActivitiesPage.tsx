@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { waterYourKawniee } from '../config/terminology';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useGameStore } from '../app/store/gameStore';
 import { QUIET_TIME_MESSAGES } from '../config/gameConfig';
+import { playActivitySound, unlockAudio, type ActivitySoundId } from '../services/audioService';
 
 export function ActivitiesPage() {
   const waterSprout = useGameStore((s) => s.waterSprout);
@@ -14,6 +15,7 @@ export function ActivitiesPage() {
   const claimMissionReward = useGameStore((s) => s.claimMissionReward);
   const streak = useGameStore((s) => s.streak);
   const applyWarmWelcomeStreak = useGameStore((s) => s.applyWarmWelcomeStreak);
+  const soundEnabled = useGameStore((s) => s.settings.soundEffectsEnabled);
 
   const [quietActive, setQuietActive] = useState(false);
   const [quietMessage, setQuietMessage] = useState('');
@@ -22,10 +24,19 @@ export function ActivitiesPage() {
   const [birdsActive, setBirdsActive] = useState(false);
   const [waterAnim, setWaterAnim] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [burst, setBurst] = useState<{ id: number; kind: ActivitySoundId } | null>(null);
 
   const songSequence = [0, 2, 1, 3];
 
+  const playFx = (kind: ActivitySoundId) => {
+    unlockAudio();
+    playActivitySound(kind, soundEnabled);
+    setBurst({ id: Date.now(), kind });
+    window.setTimeout(() => setBurst(null), 900);
+  };
+
   const handleWater = () => {
+    playFx('water');
     setWaterAnim(true);
     const result = waterSprout();
     setFeedback(result.message ?? (result.success ? 'Splish splash!' : ''));
@@ -33,6 +44,7 @@ export function ActivitiesPage() {
   };
 
   const handleBirds = () => {
+    playFx('feed');
     setBirdsActive(true);
     const result = feedBirds();
     setFeedback(result.message ?? (result.success ? 'Birds are happy!' : ''));
@@ -40,6 +52,7 @@ export function ActivitiesPage() {
   };
 
   const handleQuiet = () => {
+    playFx('quiet');
     const result = quietTime();
     if (result.success) {
       setQuietActive(true);
@@ -51,10 +64,12 @@ export function ActivitiesPage() {
   };
 
   const handleSongTap = (note: number) => {
+    playActivitySound('tap', soundEnabled);
     if (!songActive) setSongActive(true);
     if (songSequence[songStep] === note) {
       const next = songStep + 1;
       if (next >= songSequence.length) {
+        playFx('song');
         completeGardenSong();
         setFeedback('Beautiful melody!');
         setSongStep(0);
@@ -69,24 +84,44 @@ export function ActivitiesPage() {
   };
 
   return (
-    <div className={`p-4 ${quietActive ? 'opacity-80' : ''}`}>
+    <div className={`relative p-4 ${quietActive ? 'opacity-80' : ''}`}>
       <h1 className="mb-2 text-xl font-bold text-gray-800">Activities</h1>
       <p className="mb-6 text-sm text-gray-600">Gentle ways to care for {sprout.name}</p>
 
       <section className="mb-6 space-y-3">
-        <ActivityCard title={waterYourKawniee()} onAction={handleWater}>
+        <ActivityCard
+          title={waterYourKawniee()}
+          actionLabel="Water"
+          accent="sky"
+          onAction={handleWater}
+        >
           {waterAnim && (
-            <motion.div animate={{ y: [0, 20] }} className="text-center text-3xl">
-              💧💧💧
-            </motion.div>
+            <div className="mt-3 flex justify-center gap-2 overflow-hidden">
+              {[0, 1, 2].map((i) => (
+                <motion.span
+                  key={i}
+                  className="text-2xl"
+                  initial={{ y: -8, opacity: 0, scale: 0.6 }}
+                  animate={{ y: [0, 18, 28], opacity: [1, 1, 0], scale: [0.8, 1.1, 0.9] }}
+                  transition={{ duration: 1.1, delay: i * 0.12, ease: 'easeIn' }}
+                >
+                  💧
+                </motion.span>
+              ))}
+            </div>
           )}
         </ActivityCard>
 
-        <ActivityCard title="Feed the birds" onAction={handleBirds}>
+        <ActivityCard title="Feed the birds" actionLabel="Feed" accent="amber" onAction={handleBirds}>
           {birdsActive && (
-            <div className="flex justify-center gap-2 text-2xl">
+            <div className="mt-3 flex justify-center gap-3 text-2xl">
               {['🐦', '🐤', '🐦'].map((b, i) => (
-                <motion.span key={i} animate={{ x: [0, 20, 0] }} transition={{ delay: i * 0.3 }}>
+                <motion.span
+                  key={i}
+                  initial={{ y: 6, opacity: 0 }}
+                  animate={{ x: [0, 14, -8, 0], y: [0, -6, 0], opacity: 1 }}
+                  transition={{ duration: 1.4, delay: i * 0.2, repeat: 1 }}
+                >
                   {b}
                 </motion.span>
               ))}
@@ -94,9 +129,15 @@ export function ActivitiesPage() {
           )}
         </ActivityCard>
 
-        <ActivityCard title="Sit with Pip" onAction={handleQuiet}>
+        <ActivityCard title={`Sit with ${sprout.name}`} actionLabel="Sit" accent="lavender" onAction={handleQuiet}>
           {quietActive && (
-            <p className="text-center text-sm text-gray-600 italic">{quietMessage}</p>
+            <motion.p
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-3 text-center text-sm italic text-gray-600"
+            >
+              {quietMessage}
+            </motion.p>
           )}
         </ActivityCard>
 
@@ -105,22 +146,35 @@ export function ActivitiesPage() {
           <p className="mb-3 text-xs text-gray-500">Tap the flowers in sequence</p>
           <div className="flex justify-center gap-3">
             {['🌸', '🌼', '🌷', '🌻'].map((f, i) => (
-              <button
+              <motion.button
                 key={i}
                 type="button"
+                whileTap={{ scale: 0.86, rotate: [-6, 6, 0] }}
                 onClick={() => handleSongTap(i)}
-                className={`focus-ring text-3xl transition ${songActive && songSequence[songStep] === i ? 'scale-110 ring-2 ring-mint-400 rounded-full' : ''}`}
+                className={`focus-ring text-3xl transition ${
+                  songActive && songSequence[songStep] === i
+                    ? 'scale-110 rounded-full ring-2 ring-mint-400'
+                    : ''
+                }`}
                 aria-label={`Flower note ${i + 1}`}
               >
                 {f}
-              </button>
+              </motion.button>
             ))}
           </div>
         </div>
       </section>
 
       {feedback && (
-        <p className="mb-4 text-center text-sm text-gray-600" role="status">{feedback}</p>
+        <motion.p
+          key={feedback}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-4 text-center text-sm text-gray-600"
+          role="status"
+        >
+          {feedback}
+        </motion.p>
       )}
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
@@ -139,48 +193,116 @@ export function ActivitiesPage() {
             <li key={m.id} className="rounded-xl bg-gray-50 p-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm">{m.description}</span>
-                <span className="text-xs text-gray-400">{m.progress}/{m.targetCount}</span>
+                <span className="text-xs text-gray-400">
+                  {m.progress}/{m.targetCount}
+                </span>
               </div>
               {m.completed && !m.claimed && (
-                <button
+                <motion.button
                   type="button"
-                  onClick={() => claimMissionReward(m.id)}
-                  className="focus-ring mt-2 rounded-full bg-mint-400 px-4 py-1 text-xs font-semibold text-white"
+                  whileTap={{ scale: 0.94 }}
+                  onClick={() => {
+                    playActivitySound('claim', soundEnabled);
+                    claimMissionReward(m.id);
+                  }}
+                  className="focus-ring mt-2 rounded-full bg-mint-400 px-4 py-1 text-xs font-semibold text-white shadow-sm"
                 >
                   Claim {m.reward.label}
-                </button>
+                </motion.button>
               )}
               {m.claimed && <span className="mt-1 block text-xs text-mint-500">Claimed ✓</span>}
             </li>
           ))}
         </ul>
       </section>
+
+      <AnimatePresence>
+        {burst && <FxBurst key={burst.id} kind={burst.kind} />}
+      </AnimatePresence>
     </div>
   );
 }
 
+const ACCENT: Record<string, string> = {
+  sky: 'bg-sky-400 text-white shadow-sky-200',
+  amber: 'bg-amber-400 text-amber-950 shadow-amber-200',
+  lavender: 'bg-violet-300 text-violet-950 shadow-violet-200',
+  mint: 'bg-mint-400 text-white shadow-mint-200',
+};
+
 function ActivityCard({
   title,
+  actionLabel,
+  accent = 'mint',
   onAction,
   children,
 }: {
   title: string;
+  actionLabel: string;
+  accent?: keyof typeof ACCENT;
   onAction: () => void;
   children?: React.ReactNode;
 }) {
   return (
     <div className="rounded-2xl bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between">
-        <h3 className="font-semibold">{title}</h3>
-        <button
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold text-gray-800">{title}</h3>
+        <motion.button
           type="button"
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ scale: 0.88, y: 1 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 18 }}
           onClick={onAction}
-          className="focus-ring rounded-full bg-mint-100 px-4 py-2 text-sm font-medium text-mint-500"
+          className={`focus-ring relative overflow-hidden rounded-full px-5 py-2 text-sm font-bold shadow-md ${ACCENT[accent] ?? ACCENT.mint}`}
         >
-          Start
-        </button>
+          <motion.span
+            className="pointer-events-none absolute inset-0 bg-white/35"
+            initial={false}
+            whileTap={{ opacity: [0, 0.55, 0], scale: [0.4, 1.4] }}
+            transition={{ duration: 0.35 }}
+          />
+          <span className="relative z-10">{actionLabel}</span>
+        </motion.button>
       </div>
       {children}
+    </div>
+  );
+}
+
+function FxBurst({ kind }: { kind: ActivitySoundId }) {
+  const glyphs =
+    kind === 'water'
+      ? ['💧', '✨', '💧', '🫧', '✨']
+      : kind === 'feed'
+        ? ['🌾', '✨', '🐦', '💛', '✨']
+        : kind === 'quiet'
+          ? ['💤', '✨', '🌙', '✨']
+          : kind === 'song'
+            ? ['🎵', '🌸', '✨', '🎶']
+            : ['✨', '💛', '✨'];
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-24 z-20 flex justify-center">
+      <div className="relative h-16 w-40">
+        {glyphs.map((g, i) => (
+          <motion.span
+            key={`${g}-${i}`}
+            className="absolute left-1/2 top-1/2 text-xl"
+            initial={{ opacity: 0, x: 0, y: 0, scale: 0.4 }}
+            animate={{
+              opacity: [0, 1, 0],
+              x: (i - glyphs.length / 2) * 22,
+              y: -18 - (i % 3) * 14,
+              scale: [0.5, 1.15, 0.8],
+              rotate: [-12, 8, 0],
+            }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.75, delay: i * 0.04, ease: 'easeOut' }}
+          >
+            {g}
+          </motion.span>
+        ))}
+      </div>
     </div>
   );
 }

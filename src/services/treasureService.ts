@@ -1,5 +1,5 @@
 import type { CurrencyBalance, CurrencyTransaction, TreasureCollectionState } from '../models';
-import type { WorldTreasure } from '../config/treasureConfig';
+import { treasureCurrency, treasureLabel, type WorldTreasure } from '../config/treasureConfig';
 import { getTodayDateString } from '../utils/gameUtils';
 import { applyTransaction } from './currencyService';
 
@@ -31,14 +31,15 @@ export function collectTreasure(
     return { balance, transactions, collection: fresh, success: false, message: 'Already collected today.' };
   }
 
-  const currency = treasure.type === 'diamond' ? 'diamonds' : 'gold';
+  const currency = treasureCurrency(treasure.type);
+  const label = treasureLabel(treasure.type);
   const result = applyTransaction(
     balance,
     transactions,
     currency,
     treasure.amount,
     'earn',
-    `Found ${treasure.type} in the village`,
+    `Found ${label} in the village`,
   );
   if (!result.success) {
     return { balance, transactions, collection: fresh, success: false };

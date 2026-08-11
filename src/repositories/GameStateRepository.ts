@@ -1,5 +1,5 @@
 import type { PersistedGameState } from '../models';
-import { STORAGE_KEY, STORAGE_VERSION } from '../config/gameConfig';
+import { STORAGE_KEY, STORAGE_VERSION, STARTING_GOLD } from '../config/gameConfig';
 import { normalizeWorldPosition } from '../config/villageConfig';
 import { migrateLegacyChats } from '../services/villageChatService';
 import { ensureTreasureDay } from '../services/treasureService';
@@ -44,6 +44,7 @@ export class LocalStorageGameStateRepository implements GameStateRepository {
 
   private migrate(state: PersistedGameState): PersistedGameState {
     const defaults = createDefaultState();
+    const previousVersion = typeof state.version === 'number' ? state.version : 0;
     const merged = { ...defaults, ...state, version: STORAGE_VERSION };
     if (!state.lastWateredAt) merged.lastWateredAt = defaults.lastWateredAt;
     if (!state.villagePosition) merged.villagePosition = defaults.villagePosition;
@@ -58,8 +59,13 @@ export class LocalStorageGameStateRepository implements GameStateRepository {
     }
     delete (merged as { villageChats?: unknown }).villageChats;
     merged.villagePosition = normalizeWorldPosition(merged.villagePosition);
+    if (!merged.currency) merged.currency = { ...defaults.currency };
     if (merged.currency.diamonds === undefined) merged.currency.diamonds = 0;
     if (merged.currency.gold === undefined) merged.currency.gold = 0;
+    // One-time top-up to the new starting wallet for older saves
+    if (previousVersion < 10 && merged.currency.gold < STARTING_GOLD) {
+      merged.currency.gold = STARTING_GOLD;
+    }
     if (!merged.houseProgress) merged.houseProgress = defaults.houseProgress;
     if (!merged.houseProgress.furnitureLayout) merged.houseProgress.furnitureLayout = [];
     if (!merged.treasureCollection) merged.treasureCollection = defaults.treasureCollection;

@@ -4,6 +4,7 @@ import type {
   ShopItem,
   ShopPurchaseRecord,
   ShopEconomyPurchaseResult,
+  FurniturePlacement,
 } from '../models/shopTypes';
 import { getShopItem, SHOP_CATALOG } from '../data/shopCatalog';
 import { canAfford, applyTransaction, type SpendableCurrency } from '../../../services/currencyService';
@@ -108,6 +109,68 @@ export function purchaseShopItem(itemId: string, ctx: ShopEconomyContext): ShopE
     inventory,
     record,
     item,
+  };
+}
+
+export function sellShopItem(
+  itemId: string,
+  ctx: ShopEconomyContext & { furniturePlacements: FurniturePlacement[] },
+):
+  | {
+      success: true;
+      balance: CurrencyBalance;
+      transactions: import('../../../models').CurrencyTransaction[];
+      inventory: OwnedShopItem[];
+      furniturePlacements: FurniturePlacement[];
+      refund: number;
+      currency: 'gold' | 'diamonds';
+      item: ShopItem;
+      message: string;
+    }
+  | { success: false; message: string } {
+  const item = getShopItem(itemId);
+  if (!item) return { success: false, message: 'Item not found.' };
+  if (!ownsItem(ctx.inventory, itemId)) {
+    return { success: false, message: 'You do not own this item.' };
+  }
+
+  const owned = ctx.inventory.find((o) => o.itemId === itemId)!;
+  const refund = Math.max(1, Math.round(item.price * 0.8));
+  const currency = item.currencyType as SpendableCurrency;
+  const earned = applyTransaction(
+    ctx.balance,
+    ctx.transactions,
+    currency,
+    refund,
+    'earn',
+    `Sold ${item.name}`,
+  );
+  if (!earned.success) return { success: false, message: 'Could not refund currency.' };
+
+  const inventory =
+    owned.quantity <= 1
+      ? ctx.inventory.filter((o) => o.itemId !== itemId)
+      : ctx.inventory.map((o) =>
+          o.itemId === itemId ? { ...o, quantity: o.quantity - 1 } : o,
+        );
+
+  // Remove one placement of this item if any exist
+  let furniturePlacements = [...ctx.furniturePlacements];
+  const placedIdx = furniturePlacements.findIndex((p) => p.itemId === itemId);
+  if (placedIdx >= 0) {
+    furniturePlacements = furniturePlacements.filter((_, i) => i !== placedIdx);
+  }
+
+  return {
+    success: true,
+    balance: earned.balance,
+    transactions: earned.transactions,
+    inventory,
+    furniturePlacements,
+    refund,
+    currency: item.currencyType,
+    item,
+    message: `Sold ${item.name} for ${refund} ${item.currencyType === 'gold' ? '🪙' : '💎'}!`,
   };
 }
 
