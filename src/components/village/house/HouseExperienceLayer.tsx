@@ -7,6 +7,7 @@ import { preloadHouseInterior } from '../../../services/housePreloadService';
 import {
   duckOutdoorAmbience,
   restoreOutdoorAmbience,
+  setHouseAudioMuted,
   startIndoorAmbience,
   stopIndoorAmbience,
 } from '../../../services/houseAudioService';
@@ -42,6 +43,7 @@ interface HouseExperienceLayerProps {
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
   onUnequipHat?: () => void;
   onPatchInteriorState?: (patch: Partial<import('../../../models').HouseInteriorRoomState>) => void;
+  onCozyMomentComplete?: () => void;
 }
 
 const FADE_MS = 280;
@@ -120,9 +122,14 @@ export function HouseExperienceLayer({
   hatOffset,
   onUnequipHat,
   onPatchInteriorState,
+  onCozyMomentComplete,
 }: HouseExperienceLayerProps & { fade: number }) {
   const definition = house ? getHouseInteriorDefinition(house.id) : null;
   const ambienceStarted = useRef(false);
+
+  useEffect(() => {
+    setHouseAudioMuted(!soundEnabled);
+  }, [soundEnabled]);
 
   useEffect(() => {
     if (!house || !soundEnabled) return;
@@ -177,6 +184,7 @@ export function HouseExperienceLayer({
           hatOffset={hatOffset}
           onUnequipHat={onUnequipHat}
           onPatchInteriorState={onPatchInteriorState}
+          onCozyMomentComplete={onCozyMomentComplete}
         />
       )}
     </motion.div>

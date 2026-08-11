@@ -189,6 +189,7 @@ interface GameStore extends PersistedGameState {
   setFurniturePlacements: (placements: FurniturePlacement[]) => void;
   setHouseFurnitureLayout: (layout: import('../../models').HouseFurniturePose[]) => void;
   patchHouseInteriorState: (patch: Partial<import('../../models').HouseInteriorRoomState>) => void;
+  completeCozyMoment: () => { success: boolean; message: string };
   completeShopTutorial: () => void;
   setShopLastCategory: (cat: ShopCategory) => void;
 
@@ -1466,6 +1467,33 @@ export const useGameStore = create<GameStore>((set, get) => ({
       },
     });
     get().persist();
+  },
+
+  completeCozyMoment: () => {
+    const s = get();
+    const today = getTodayDateString();
+    if (s.houseProgress.cozyMomentCompletedDate === today) {
+      return { success: false, message: 'Already cozy today.' };
+    }
+    const earned = applyTransaction(
+      s.currency,
+      s.currencyTransactions,
+      'coins',
+      5,
+      'earn',
+      'Cozy Moment',
+    );
+    set({
+      currency: earned.balance,
+      currencyTransactions: earned.transactions,
+      houseProgress: {
+        ...s.houseProgress,
+        cozyMomentCompletedDate: today,
+      },
+      notifications: addNotification(s, 'Cozy Moment complete — +5 garden coins ✨', 'discovery'),
+    });
+    get().persist();
+    return { success: true, message: 'Cozy Moment complete — +5 garden coins!' };
   },
 
   completeShopTutorial: () => {

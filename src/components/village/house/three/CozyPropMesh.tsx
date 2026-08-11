@@ -344,9 +344,9 @@ function LampMesh({
         />
       </mesh>
       {lampOn && (
-        <mesh position={[0, 0.08, 0]}>
+        <mesh position={[0, 0.08, 0]} renderOrder={240} raycast={() => null}>
           <sphereGeometry args={[0.28, 12, 12]} />
-          <meshBasicMaterial color="#fde68a" transparent opacity={0.12} depthWrite={false} />
+          <meshBasicMaterial color="#fde68a" transparent opacity={0.12} depthWrite={false} depthTest={false} />
         </mesh>
       )}
       <mesh position={[0, -0.12, 0]} castShadow>

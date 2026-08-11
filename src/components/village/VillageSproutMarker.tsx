@@ -89,7 +89,8 @@ export function VillageSproutMarker({
 }: VillageSproutMarkerProps) {
   const colors = SPROUT_COLOR_MAP[color] ?? SPROUT_COLOR_MAP.mint;
   const isSad = emotion === 'sad' || emotion === 'thirsty';
-  const mouthCurve = isSad ? -4 : 5;
+  const isSleepy = emotion === 'sleepy';
+  const mouthCurve = isSad ? -4 : isSleepy ? 2 : 5;
 
   return (
     <motion.button
@@ -168,6 +169,11 @@ export function VillageSproutMarker({
             <circle cx="28" cy="25" r="2" fill="#374151" />
             <path d="M14 26 Q16 24 18 26" fill="none" stroke="#374151" strokeWidth="1" />
             <path d="M26 26 Q28 24 30 26" fill="none" stroke="#374151" strokeWidth="1" />
+          </>
+        ) : isSleepy ? (
+          <>
+            <path d="M12 24 Q16 26 20 24" fill="none" stroke="#374151" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M24 24 Q28 26 32 24" fill="none" stroke="#374151" strokeWidth="1.6" strokeLinecap="round" />
           </>
         ) : (
           <>

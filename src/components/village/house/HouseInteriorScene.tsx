@@ -44,6 +44,7 @@ interface HouseInteriorSceneProps {
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
   onUnequipHat?: () => void;
   onPatchInteriorState?: (patch: Partial<HouseInteriorRoomState>) => void;
+  onCozyMomentComplete?: () => void;
 }
 
 export function HouseInteriorScene({
@@ -67,6 +68,7 @@ export function HouseInteriorScene({
   hatOffset,
   onUnequipHat,
   onPatchInteriorState,
+  onCozyMomentComplete,
 }: HouseInteriorSceneProps) {
   const [showShop, setShowShop] = useState(false);
   const [decorMode, setDecorMode] = useState(false);
@@ -102,6 +104,8 @@ export function HouseInteriorScene({
     () => normalizeInteriorRoomState(houseProgress.interiorState, theme),
     [houseProgress.interiorState, theme],
   );
+  const cozyMomentDateKey = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const cozyMomentDoneToday = houseProgress.cozyMomentCompletedDate === cozyMomentDateKey;
 
   const closeDecor = (save: boolean) => {
     if (save) {
@@ -246,6 +250,9 @@ export function HouseInteriorScene({
             hatOffset={hatOffset}
             interiorState={interiorState}
             onPatchInteriorState={onPatchInteriorState}
+            cozyMomentDoneToday={cozyMomentDoneToday}
+            cozyMomentDateKey={cozyMomentDateKey}
+            onCozyMomentComplete={onCozyMomentComplete}
           />
         </Suspense>
         {!decorMode && (

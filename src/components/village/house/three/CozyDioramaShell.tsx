@@ -154,11 +154,22 @@ function SunDust({ active }: { active: boolean }) {
   });
   if (!active) return null;
   return (
-    <group ref={group}>
+    <group ref={group} raycast={() => null}>
       {Array.from({ length: 8 }).map((_, i) => (
-        <mesh key={i} position={[-1.1 + (i % 4) * 0.25, 0.5, -0.2 + Math.floor(i / 4) * 0.35]}>
+        <mesh
+          key={i}
+          position={[-1.1 + (i % 4) * 0.25, 0.5, -0.2 + Math.floor(i / 4) * 0.35]}
+          renderOrder={260}
+          raycast={() => null}
+        >
           <sphereGeometry args={[0.018, 6, 6]} />
-          <meshBasicMaterial color="#fde68a" transparent opacity={0.35} depthWrite={false} />
+          <meshBasicMaterial
+            color="#fde68a"
+            transparent
+            opacity={0.28}
+            depthWrite={false}
+            depthTest={false}
+          />
         </mesh>
       ))}
     </group>
@@ -424,16 +435,23 @@ export function CozyDioramaShell({
         )}
       </group>
 
-      {/* Sun beam — stronger with open curtains / open window */}
+      {/* Sun beam — transparent overlay ABOVE characters; never raycasts / never depth-writes */}
       {beamOpacity > 0.01 && (
-        <mesh position={[-0.95, 0.55, 0.1]} rotation={[0, 0.35, -0.42]}>
+        <mesh
+          position={[-0.95, 0.55, 0.1]}
+          rotation={[0, 0.35, -0.42]}
+          renderOrder={250}
+          raycast={() => null}
+        >
           <planeGeometry args={[1.5, 2.1]} />
           <meshBasicMaterial
             color="#fde68a"
             transparent
-            opacity={beamOpacity * (lampOn && !curtainsOpen ? 0.6 : 1)}
+            opacity={Math.min(0.18, beamOpacity * (lampOn && !curtainsOpen ? 0.55 : 0.85))}
             side={THREE.DoubleSide}
             depthWrite={false}
+            depthTest={false}
+            toneMapped={false}
           />
         </mesh>
       )}
@@ -443,8 +461,10 @@ export function CozyDioramaShell({
         <pointLight position={[-0.5, 1.0, -0.8]} intensity={0.35} color="#fbbf24" distance={3.2} decay={2} />
       )}
 
-      <SunDust active={curtainsOpen && themeTime === 'day'} />
-      <LeafDrifter active={windowOpen && curtainsOpen} />
+      <group renderOrder={260} raycast={() => null}>
+        <SunDust active={curtainsOpen && themeTime === 'day'} />
+        <LeafDrifter active={windowOpen && curtainsOpen} />
+      </group>
     </group>
   );
 }

@@ -373,6 +373,8 @@ export interface HouseProgress {
   furnitureLayout?: HouseFurniturePose[];
   /** Curtain / window / lamp / drawer state for the player cottage */
   interiorState?: HouseInteriorRoomState;
+  /** YYYY-MM-DD when the optional daily Cozy Moment was completed */
+  cozyMomentCompletedDate?: string;
 }
 
 export type {

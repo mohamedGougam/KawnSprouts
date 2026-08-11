@@ -45,7 +45,14 @@ export type HouseSoundType =
   | 'mouse-scurry'
   | 'chime-soft';
 
+export function setHouseAudioMuted(muted: boolean) {
+  (window as unknown as { __kawnHouseMute?: boolean }).__kawnHouseMute = muted;
+}
+
 export function playHouseSound(sound: HouseSoundType, volume = 0.12) {
+  if (typeof window !== 'undefined' && (window as unknown as { __kawnHouseMute?: boolean }).__kawnHouseMute) {
+    return;
+  }
   switch (sound) {
     case 'door-creak':
       playTone(120, 0.45, 'sawtooth', volume * 0.5);
