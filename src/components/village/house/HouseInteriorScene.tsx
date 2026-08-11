@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Paintbrush } from 'lucide-react';
+import { ArrowLeft, Paintbrush, Shirt } from 'lucide-react';
 import type { VillageHouse } from '../../../models';
 import type { HouseInteriorDefinition, HouseRandomEvent } from '../../../config/houseInteriorConfig';
 import { RANDOM_EVENT_LABELS, RANDOM_EVENT_POOL } from '../../../config/houseInteriorConfig';
@@ -41,6 +41,7 @@ interface HouseInteriorSceneProps {
   onSellItem?: (itemId: string) => { success: boolean; message?: string };
   hatOverlay?: string | null;
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
+  onUnequipHat?: () => void;
 }
 
 export function HouseInteriorScene({
@@ -62,6 +63,7 @@ export function HouseInteriorScene({
   onSellItem,
   hatOverlay,
   hatOffset,
+  onUnequipHat,
 }: HouseInteriorSceneProps) {
   const [showShop, setShowShop] = useState(false);
   const [decorMode, setDecorMode] = useState(false);
@@ -146,6 +148,17 @@ export function HouseInteriorScene({
         </div>
         {isPlayerHouse ? (
           <div className="flex gap-1.5">
+            {hatOverlay && onUnequipHat && (
+              <button
+                type="button"
+                onClick={onUnequipHat}
+                className="focus-ring flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-2 text-xs font-semibold text-stone-700 shadow-sm"
+                aria-label="Return hat"
+              >
+                <Shirt size={14} />
+                <span className="hidden min-[360px]:inline">Return</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={openDecor}

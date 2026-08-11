@@ -178,7 +178,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     tags: ['hat', 'sun'],
     stackable: false,
     placeable: false,
-    hatAttachment: { emoji: '👒', offsetX: 0, offsetY: -18, scale: 0.85 },
+    hatAttachment: { emoji: '👒', offsetX: 0, offsetY: -8, scale: 0.48 },
   },
   {
     id: 'mushroom-cap',
@@ -193,7 +193,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     tags: ['hat', 'woodland'],
     stackable: false,
     placeable: false,
-    hatAttachment: { emoji: '🍄', offsetX: 0, offsetY: -20, scale: 0.9 },
+    hatAttachment: { emoji: '🍄', offsetX: 0, offsetY: -10, scale: 0.5 },
   },
   {
     id: 'flower-crown',
@@ -208,7 +208,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     tags: ['hat', 'flowers'],
     stackable: false,
     placeable: false,
-    hatAttachment: { emoji: '🌸', offsetX: 0, offsetY: -22, scale: 0.75 },
+    hatAttachment: { emoji: '🌸', offsetX: 0, offsetY: -10, scale: 0.42 },
   },
   {
     id: 'sleepy-nightcap',
@@ -223,7 +223,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     tags: ['hat', 'night'],
     stackable: false,
     placeable: false,
-    hatAttachment: { emoji: '🧢', offsetX: 0, offsetY: -19, scale: 0.8 },
+    hatAttachment: { emoji: '🧢', offsetX: 0, offsetY: -8, scale: 0.45 },
   },
   {
     id: 'tiny-chef-hat',
@@ -238,7 +238,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     tags: ['hat', 'chef'],
     stackable: false,
     placeable: false,
-    hatAttachment: { emoji: '🎩', offsetX: 0, offsetY: -24, scale: 0.7 },
+    hatAttachment: { emoji: '🎩', offsetX: 0, offsetY: -12, scale: 0.4 },
   },
   {
     id: 'butterfly-hat',
@@ -253,7 +253,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     tags: ['hat', 'animated'],
     stackable: false,
     placeable: false,
-    hatAttachment: { emoji: '🦋', offsetX: 4, offsetY: -26, scale: 0.65, animated: true },
+    hatAttachment: { emoji: '🦋', offsetX: 2, offsetY: -12, scale: 0.4, animated: true },
   },
   {
     id: 'moon-crown',
@@ -268,7 +268,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     tags: ['hat', 'glow'],
     stackable: false,
     placeable: false,
-    hatAttachment: { emoji: '👑', offsetX: 0, offsetY: -24, scale: 0.72, animated: true },
+    hatAttachment: { emoji: '👑', offsetX: 0, offsetY: -12, scale: 0.42, animated: true },
   },
   {
     id: 'frog-hat',
@@ -283,7 +283,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     tags: ['hat', 'funny'],
     stackable: false,
     placeable: false,
-    hatAttachment: { emoji: '🐸', offsetX: 0, offsetY: -20, scale: 0.75 },
+    hatAttachment: { emoji: '🐸', offsetX: 0, offsetY: -9, scale: 0.45 },
   },
   {
     id: 'birthday-hat',
@@ -299,7 +299,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     stackable: false,
     placeable: false,
     seasonal: true,
-    hatAttachment: { emoji: '🎉', offsetX: 0, offsetY: -26, scale: 0.7 },
+    hatAttachment: { emoji: '🎉', offsetX: 0, offsetY: -12, scale: 0.4 },
   },
   {
     id: 'cloud-beret',
@@ -314,7 +314,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     tags: ['hat', 'cloud'],
     stackable: false,
     placeable: false,
-    hatAttachment: { emoji: '☁️', offsetX: 0, offsetY: -22, scale: 0.8, animated: true },
+    hatAttachment: { emoji: '☁️', offsetX: 0, offsetY: -10, scale: 0.45, animated: true },
   },
   // BICYCLES
   {

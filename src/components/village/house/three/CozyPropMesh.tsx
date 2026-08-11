@@ -16,46 +16,65 @@ function playPropSound(sound: HouseSoundType) {
   playHouseSound(sound);
 }
 
-function propHitSize(type: InteriorPropType): [number, number, number] {
+function propHitSize(type: InteriorPropType, decorMode = false): [number, number, number] {
+  const boost = decorMode ? 1.35 : 1;
+  let size: [number, number, number];
   switch (type) {
     case 'bed':
-      return [1.55, 0.7, 1.05];
+      size = [1.55, 0.7, 1.05];
+      break;
     case 'sofa':
-      return [1.25, 0.65, 0.7];
+      size = [1.25, 0.65, 0.7];
+      break;
     case 'table':
-      return [0.95, 0.55, 0.95];
+      size = [0.95, 0.55, 0.95];
+      break;
     case 'chair':
-      return [0.68, 0.78, 0.68];
+      size = [0.68, 0.78, 0.68];
+      break;
     case 'shelf':
-      return [1.45, 0.55, 0.4];
+      size = [1.45, 0.55, 0.4];
+      break;
     case 'cabinet':
-      return [0.75, 1.05, 0.55];
+      size = [0.75, 1.05, 0.55];
+      break;
     case 'rug':
-      return [1.85, 0.12, 1.85];
+      size = [1.85, 0.12, 1.85];
+      break;
     case 'door':
-      return [0.75, 1.25, 0.45];
+      size = [0.75, 1.25, 0.45];
+      break;
     case 'nightstand':
-      return [0.5, 0.55, 0.45];
+      size = [0.5, 0.55, 0.45];
+      break;
     case 'plant-floor':
     case 'plant':
-      return [0.55, 0.7, 0.55];
+      size = [0.55, 0.7, 0.55];
+      break;
     case 'chest':
     case 'storage-box':
     case 'basket':
-      return [0.55, 0.45, 0.5];
+      size = [0.55, 0.45, 0.5];
+      break;
     case 'cushion':
-      return [0.55, 0.35, 0.55];
+      size = [0.55, 0.35, 0.55];
+      break;
     case 'painting':
-      return [0.55, 0.45, 0.2];
+      size = [0.55, 0.45, 0.2];
+      break;
     case 'clock':
-      return [0.4, 0.4, 0.2];
+      size = [0.4, 0.4, 0.2];
+      break;
     case 'teddy':
-      return [0.45, 0.5, 0.45];
+      size = [0.45, 0.5, 0.45];
+      break;
     case 'curtain':
-      return [0.2, 0.7, 0.15];
+      size = [0.2, 0.7, 0.15];
+      break;
     default:
-      return [0.55, 0.5, 0.55];
+      size = [0.55, 0.5, 0.55];
   }
+  return [size[0] * boost, size[1] * boost, size[2] * boost];
 }
 
 function propHitCenterY(type: InteriorPropType): number {
@@ -221,7 +240,7 @@ export function CozyPropMesh({
     );
   }
 
-  const [hitW, hitH, hitD] = propHitSize(prop.type);
+  const [hitW, hitH, hitD] = propHitSize(prop.type, decorMode);
   const hitY = propHitCenterY(prop.type);
   const handleHit = defaultPropClick(prop, click, onDoorExit);
 
@@ -239,7 +258,12 @@ export function CozyPropMesh({
           <meshBasicMaterial color="#34d399" transparent opacity={0.85} depthWrite={false} />
         </mesh>
       )}
-      <mesh visible={false} position={[0, hitY, 0]} onClick={handleHit}>
+      <mesh
+        visible={false}
+        position={[0, hitY, 0]}
+        onClick={handleHit}
+        onPointerDown={handlePointerDown}
+      >
         <boxGeometry args={[hitW, hitH, hitD]} />
       </mesh>
       <PropShape

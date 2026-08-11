@@ -85,7 +85,11 @@ export function VillageSproutMarker({
   return (
     <motion.button
       type="button"
-      className={`focus-ring pointer-events-auto z-20 flex flex-col items-center ${embedded ? 'relative' : 'absolute -translate-x-1/2 -translate-y-full'}`}
+      className={`focus-ring z-20 flex flex-col items-center ${
+        embedded
+          ? 'pointer-events-none relative'
+          : 'pointer-events-auto absolute -translate-x-1/2 -translate-y-full'
+      }`}
       style={embedded ? undefined : { left: `${position.x}%`, top: `${position.y}%` }}
       onClick={(e) => {
         e.stopPropagation();
@@ -107,24 +111,26 @@ export function VillageSproutMarker({
           </span>
         </ZoomLabel>
       )}
-      {hatOverlay && (
-        <span
-          className="pointer-events-none absolute z-30 drop-shadow-md"
-          style={{
-            transform: `translate(${hatOffset?.offsetX ?? 0}px, ${hatOffset?.offsetY ?? -22}px) scale(${hatOffset?.scale ?? 1})`,
-            fontSize: '1.1rem',
-          }}
-          aria-hidden
-        >
-          {hatOverlay}
-        </span>
-      )}
       <motion.div
         className="relative flex flex-col items-center"
         animate={{ scale: interiorScale ?? motionScale }}
         transition={{ duration: 0.22, ease: 'easeOut' }}
         style={{ transformOrigin: 'center bottom' }}
       >
+        {hatOverlay && (
+          <span
+            className="pointer-events-none absolute left-1/2 z-30 drop-shadow-md"
+            style={{
+              top: 2,
+              transform: `translate(calc(-50% + ${hatOffset?.offsetX ?? 0}px), ${hatOffset?.offsetY ?? -10}px) scale(${hatOffset?.scale ?? 0.5})`,
+              fontSize: interiorScale ? '0.82rem' : '0.95rem',
+              lineHeight: 1,
+            }}
+            aria-hidden
+          >
+            {hatOverlay}
+          </span>
+        )}
         <svg
           width="44"
           height="52"

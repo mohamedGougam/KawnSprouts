@@ -399,8 +399,17 @@ export function ShopInteriorView({ onExit, soundEnabled, onPlaceFurniture, onEnt
                   </button>
                 )}
                 {ownedIds.has(selected.id) && selected.itemType === 'hat' && (
-                  <button type="button" onClick={() => { equipShopHat(selected.id); setMomoLine('It suits you beautifully!'); playShopSound('equip-hat', soundEnabled); }} className="focus-ring flex-1 rounded-2xl bg-mint-400 py-3 text-sm font-bold text-white">
-                    Equip
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const unequip = equippedCosmetics.hatId === selected.id;
+                      equipShopHat(unequip ? null : selected.id);
+                      setMomoLine(unequip ? 'Hat returned — looking cozy as ever!' : 'It suits you beautifully!');
+                      playShopSound('equip-hat', soundEnabled);
+                    }}
+                    className="focus-ring flex-1 rounded-2xl bg-mint-400 py-3 text-sm font-bold text-white"
+                  >
+                    {equippedCosmetics.hatId === selected.id ? 'Return hat' : 'Equip'}
                   </button>
                 )}
                 {ownedIds.has(selected.id) && selected.itemType === 'bicycle' && (

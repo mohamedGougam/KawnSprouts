@@ -115,6 +115,7 @@ export function VillageWorldView() {
   const isShopUnlocked = useGameStore((s) => s.isShopUnlocked);
   const equippedCosmetics = useGameStore((s) => s.equippedCosmetics);
   const equippedVehicle = useGameStore((s) => s.equippedVehicle);
+  const equipShopHat = useGameStore((s) => s.equipShopHat);
   const furniturePlacements = useGameStore((s) => s.furniturePlacements);
   const shopInventory = useGameStore((s) => s.shopInventory);
   const placeShopFurniture = useGameStore((s) => s.placeShopFurniture);
@@ -967,6 +968,7 @@ export function VillageWorldView() {
             ? { offsetX: hatAttach.offsetX, offsetY: hatAttach.offsetY, scale: hatAttach.scale }
             : null
         }
+        onUnequipHat={() => equipShopHat(null)}
       />
 
       <ShopExperienceLayer

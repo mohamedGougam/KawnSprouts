@@ -40,6 +40,7 @@ interface HouseExperienceLayerProps {
   onSellItem?: (itemId: string) => { success: boolean; message?: string };
   hatOverlay?: string | null;
   hatOffset?: { offsetX?: number; offsetY?: number; scale?: number } | null;
+  onUnequipHat?: () => void;
 }
 
 const FADE_MS = 280;
@@ -116,6 +117,7 @@ export function HouseExperienceLayer({
   onSellItem,
   hatOverlay,
   hatOffset,
+  onUnequipHat,
 }: HouseExperienceLayerProps & { fade: number }) {
   const definition = house ? getHouseInteriorDefinition(house.id) : null;
   const ambienceStarted = useRef(false);
@@ -171,6 +173,7 @@ export function HouseExperienceLayer({
           onSellItem={onSellItem}
           hatOverlay={hatOverlay}
           hatOffset={hatOffset}
+          onUnequipHat={onUnequipHat}
         />
       )}
     </motion.div>

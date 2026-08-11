@@ -218,6 +218,7 @@ function SceneContent({
   const draggingId = useRef<string | null>(null);
   const floorPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
   const hitPoint = useMemo(() => new THREE.Vector3(), []);
+  const ndc = useMemo(() => new THREE.Vector2(), []);
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
   const { camera, pointer, gl } = useThree();
   const layoutRef = useRef(furnitureLayout);
@@ -294,13 +295,27 @@ function SceneContent({
       }
       draggingId.current = null;
     };
+    const move = (ev: PointerEvent) => {
+      if (!draggingId.current) return;
+      const rect = el.getBoundingClientRect();
+      ndc.set(
+        ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+        -((ev.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(ndc, camera);
+      if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
+        moveSelectedTo(hitPoint.x, hitPoint.z);
+      }
+    };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    el.addEventListener('pointermove', move);
     return () => {
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
+      el.removeEventListener('pointermove', move);
     };
-  }, [gl]);
+  }, [gl, camera, floorPlane, hitPoint, raycaster]);
 
   const onFloorClick = (e: ThreeEvent<MouseEvent>) => {
     if (decorMode) {
@@ -312,6 +327,26 @@ function SceneContent({
     e.stopPropagation();
     const next = clampWalkTarget(e.point.x, e.point.z, scene.walkBounds, scene.collisions);
     targetPos.current.set(next.x, 0.02, next.z);
+  };
+
+  const beginDrag = (id: string, e: ThreeEvent<PointerEvent>) => {
+    draggingId.current = id;
+    onSelectProp?.(id);
+    try {
+      (e.target as unknown as { setPointerCapture?: (id: number) => void })?.setPointerCapture?.(
+        e.pointerId,
+      );
+    } catch {
+      /* ignore */
+    }
+    try {
+      gl.domElement.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (e.point) {
+      moveSelectedTo(e.point.x, e.point.z);
+    }
   };
 
   return (
@@ -327,12 +362,7 @@ function SceneContent({
         onPointerDown={(e) => {
           if (!decorMode || !selectedPropId) return;
           e.stopPropagation();
-          draggingId.current = selectedPropId;
-          try {
-            gl.domElement.setPointerCapture(e.pointerId);
-          } catch {
-            /* ignore */
-          }
+          beginDrag(selectedPropId, e);
         }}
         receiveShadow
       >
@@ -358,13 +388,7 @@ function SceneContent({
             movable={movable}
             onDecorSelect={(id) => onSelectProp?.(id)}
             onDecorPointerDown={(id, e) => {
-              draggingId.current = id;
-              onSelectProp?.(id);
-              try {
-                gl.domElement.setPointerCapture(e.pointerId);
-              } catch {
-                /* ignore */
-              }
+              beginDrag(id, e);
             }}
             onLampToggle={() => setLampOn((v) => !v)}
             onDoorExit={prop.type === 'door' ? onDoorExit : undefined}
