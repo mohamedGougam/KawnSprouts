@@ -55,6 +55,15 @@ import {
 } from '../../features/shop/services/cosmeticService';
 import { addFurniturePlacement } from '../../features/shop/services/furnitureService';
 import type { FurniturePlacement, ShopCategory } from '../../features/shop/models/shopTypes';
+import {
+  collectDueCareReminders,
+  fertilizeGardenPlant as fertilizeGardenPlantService,
+  purchaseFertilizerPack as purchaseFertilizerPackService,
+  purchaseGardenPlant as purchaseGardenPlantService,
+  waterGardenPlant as waterGardenPlantService,
+} from '../../services/plantCareService';
+import { WATER_GENTLE_MS } from '../../services/careNeedsService';
+import type { PlantSpeciesId } from '../../models';
 
 // Mutable so AppRouter can swap in the API-backed repository at runtime.
 // Default: localStorage (works everywhere, no auth required).
@@ -175,6 +184,13 @@ interface GameStore extends PersistedGameState {
   setHouseFurnitureLayout: (layout: import('../../models').HouseFurniturePose[]) => void;
   completeShopTutorial: () => void;
   setShopLastCategory: (cat: ShopCategory) => void;
+
+  purchaseGardenPlant: (speciesId: PlantSpeciesId | string) => { success: boolean; message: string };
+  purchaseFertilizerPack: (packs?: number) => { success: boolean; message: string };
+  waterGardenPlant: (plantId: string) => { success: boolean; message: string };
+  fertilizeGardenPlant: (plantId: string) => { success: boolean; message: string };
+  /** Enqueue Kawniee + plant care reminders into the notification inbox */
+  syncCareNotifications: () => void;
 }
 
 function ensureFriendLimits(state: PersistedGameState): PersistedGameState['friendDailyLimits'] {
@@ -252,6 +268,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           villageThreadOpen: false,
         });
         get().checkWelcomeBack();
+        get().syncCareNotifications();
       });
       return;
     }
@@ -280,6 +297,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       villageThreadOpen: false,
     });
     get().checkWelcomeBack();
+    get().syncCareNotifications();
   },
 
   hydrateFromApi: (serverState, kawnUserId, kawnName, kawnAge, kawnFriends) => {
@@ -359,6 +377,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       villageThreadOpen: false,
     });
     get().checkWelcomeBack();
+    get().syncCareNotifications();
     get().persist();
   },
 
@@ -390,6 +409,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       activityLog: s.activityLog,
       stats: s.stats,
       lastWateredAt: s.lastWateredAt,
+      gardenPlants: s.gardenPlants,
+      fertilizerPacks: s.fertilizerPacks,
+      lastCareReminders: s.lastCareReminders,
       villagePosition: s.villagePosition,
       discoveredWorldObjects: s.discoveredWorldObjects,
       discoveredSecrets: s.discoveredSecrets,
@@ -1408,6 +1430,118 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   setShopLastCategory: (cat) => {
     set((st) => ({ shopState: { ...st.shopState, lastCategory: cat } }));
+  },
+
+  purchaseGardenPlant: (speciesId) => {
+    const s = get();
+    const result = purchaseGardenPlantService(
+      speciesId,
+      s.gardenPlants ?? [],
+      s.currency,
+      s.currencyTransactions,
+    );
+    if (!result.success || !result.plants || !result.balance || !result.transactions) {
+      return { success: false, message: result.message };
+    }
+    set({
+      gardenPlants: result.plants,
+      currency: result.balance,
+      currencyTransactions: result.transactions,
+      notifications: addNotification(s, result.message, 'discovery'),
+    });
+    get().persist();
+    get().trackMissionAction('purchaseGardenPlant');
+    return { success: true, message: result.message };
+  },
+
+  purchaseFertilizerPack: (packs = 1) => {
+    const s = get();
+    const result = purchaseFertilizerPackService(
+      s.currency,
+      s.currencyTransactions,
+      s.fertilizerPacks ?? 0,
+      packs,
+    );
+    if (
+      !result.success ||
+      result.balance === undefined ||
+      !result.transactions ||
+      result.fertilizerPacks === undefined
+    ) {
+      return { success: false, message: result.message };
+    }
+    set({
+      currency: result.balance,
+      currencyTransactions: result.transactions,
+      fertilizerPacks: result.fertilizerPacks,
+      notifications: addNotification(s, result.message, 'discovery'),
+    });
+    get().persist();
+    return { success: true, message: result.message };
+  },
+
+  waterGardenPlant: (plantId) => {
+    const s = get();
+    const result = waterGardenPlantService(plantId, s.gardenPlants ?? []);
+    if (!result.success || !result.plants) {
+      return { success: false, message: result.message };
+    }
+    set({
+      ...recordActivity(s, 'waterPlant'),
+      gardenPlants: result.plants,
+      notifications: addNotification(s, result.message, 'care'),
+    });
+    get().persist();
+    get().trackMissionAction('waterPlant');
+    return { success: true, message: result.message };
+  },
+
+  fertilizeGardenPlant: (plantId) => {
+    const s = get();
+    const result = fertilizeGardenPlantService(
+      plantId,
+      s.gardenPlants ?? [],
+      s.fertilizerPacks ?? 0,
+    );
+    if (!result.success || !result.plants || result.fertilizerPacks === undefined) {
+      return { success: false, message: result.message };
+    }
+    set({
+      ...recordActivity(s, 'fertilizePlant'),
+      gardenPlants: result.plants,
+      fertilizerPacks: result.fertilizerPacks,
+      notifications: addNotification(s, result.message, 'care'),
+    });
+    get().persist();
+    get().trackMissionAction('fertilizePlant');
+    return { success: true, message: result.message };
+  },
+
+  syncCareNotifications: () => {
+    const s = get();
+    if (!s.settings.notificationsEnabled) return;
+    const due = collectDueCareReminders({
+      sproutName: s.sprout.name,
+      lastWateredAt: s.lastWateredAt,
+      plants: s.gardenPlants ?? [],
+      lastCareReminders: s.lastCareReminders ?? {},
+      kawnieeGentleMs: WATER_GENTLE_MS,
+    });
+    if (due.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const reminders = { ...(s.lastCareReminders ?? {}) };
+    let notifications = s.notifications;
+    for (const item of due) {
+      reminders[item.key] = nowIso;
+      notifications = addNotification(
+        { ...s, notifications },
+        item.message,
+        'care',
+      );
+    }
+    set({ notifications, lastCareReminders: reminders });
+    get().persist();
   },
 }));
 

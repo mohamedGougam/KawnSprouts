@@ -2,7 +2,7 @@ import type { GrowthStage } from '../models';
 import { waterYourKawniee } from './terminology';
 
 export const STORAGE_KEY = 'kawn-sprouts-game-state';
-export const STORAGE_VERSION = 10;
+export const STORAGE_VERSION = 11;
 
 /** Starting shop wallet for new players */
 export const STARTING_GOLD = 3000;
@@ -70,6 +70,8 @@ export const QUIET_TIME_MESSAGES = [
 
 export const MISSION_POOL = [
   { id: 'water', description: waterYourKawniee(), actionType: 'water', targetCount: 1 },
+  { id: 'water-plant', description: 'Water one garden plant', actionType: 'waterPlant', targetCount: 1 },
+  { id: 'fertilize-plant', description: 'Fertilize one garden plant', actionType: 'fertilizePlant', targetCount: 1 },
   { id: 'feed', description: 'Feed one bird', actionType: 'feedBirds', targetCount: 1 },
   { id: 'visit', description: 'Visit one friend', actionType: 'visitFriend', targetCount: 1 },
   { id: 'butterfly', description: 'Collect one butterfly', actionType: 'collectButterfly', targetCount: 1 },

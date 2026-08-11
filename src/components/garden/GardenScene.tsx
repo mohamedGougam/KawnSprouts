@@ -8,10 +8,14 @@ import { GardenDecorationsLayer } from '../decorations/GardenDecorationsLayer';
 import { ButterflyWidget } from './ButterflyWidget';
 import { WelcomeBackModal } from './WelcomeBackModal';
 import { CareNeedsBanner } from './CareNeedsBanner';
+import { PlantShelf } from './PlantShelf';
+import { PlantCareSheet } from './PlantCareSheet';
+import { GardenCenterPanel } from './GardenCenterPanel';
 import { getCareNeed } from '../../services/careNeedsService';
 import { Bell } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import type { OwnedGardenPlant } from '../../models';
 
 const SKY_GRADIENTS = {
   day: 'from-sky-300 via-sky-100 to-green-100',
@@ -33,6 +37,10 @@ export function GardenScene() {
   const spawnButterfly = useGameStore((s) => s.spawnButterfly);
   const lastWateredAt = useGameStore((s) => s.lastWateredAt);
   const showWelcomeBack = useGameStore((s) => s.showWelcomeBack);
+  const syncCareNotifications = useGameStore((s) => s.syncCareNotifications);
+
+  const [selectedPlant, setSelectedPlant] = useState<OwnedGardenPlant | null>(null);
+  const [showGardenCenter, setShowGardenCenter] = useState(false);
 
   const careNeed = getCareNeed(lastWateredAt, sprout.name);
   const displayEmotion = careNeed.level !== 'content' ? careNeed.emotion : sprout.emotion;
@@ -49,16 +57,20 @@ export function GardenScene() {
     };
   }, [decorationMode, spawnButterfly]);
 
+  useEffect(() => {
+    syncCareNotifications();
+    const id = window.setInterval(() => syncCareNotifications(), 5 * 60_000);
+    return () => window.clearInterval(id);
+  }, [syncCareNotifications]);
+
   const theme = getEffectiveTheme();
   const unreadCount = notifications.filter((n) => !n.read).length;
   const reduced = settings.reducedMotion;
 
   return (
     <div className="relative min-h-[calc(100dvh-5rem)] overflow-hidden">
-      {/* Sky */}
       <div className={`absolute inset-0 bg-gradient-to-b ${SKY_GRADIENTS[theme]}`} />
 
-      {/* Sun / Moon */}
       {theme === 'day' && (
         <motion.div
           className="absolute right-8 top-16 h-14 w-14 rounded-full bg-yellow-200 shadow-lg"
@@ -69,19 +81,21 @@ export function GardenScene() {
       )}
       {theme === 'night' && (
         <>
-          <div className="absolute right-10 top-12 h-12 w-12 rounded-full bg-yellow-100 opacity-90 shadow-lg" aria-hidden="true" />
+          <div
+            className="absolute right-10 top-12 h-12 w-12 rounded-full bg-yellow-100 opacity-90 shadow-lg"
+            aria-hidden="true"
+          />
           {[...Array(12)].map((_, i) => (
             <div
               key={i}
               className="absolute h-1 w-1 rounded-full bg-white opacity-80"
-              style={{ top: `${10 + (i * 17) % 40}%`, left: `${5 + (i * 23) % 90}%` }}
+              style={{ top: `${10 + ((i * 17) % 40)}%`, left: `${5 + ((i * 23) % 90)}%` }}
               aria-hidden="true"
             />
           ))}
         </>
       )}
 
-      {/* Clouds */}
       {!reduced &&
         [0, 1, 2].map((i) => (
           <motion.div
@@ -99,14 +113,12 @@ export function GardenScene() {
           />
         ))}
 
-      {/* Hills */}
       <div className="absolute bottom-0 h-2/5 w-full">
         <div className="absolute bottom-20 h-32 w-full rounded-[100%] bg-green-300/60" aria-hidden="true" />
         <div className="absolute bottom-10 h-40 w-full rounded-[100%] bg-garden-grass" aria-hidden="true" />
         <div className="absolute bottom-0 h-24 w-full bg-garden-grass-dark" aria-hidden="true" />
       </div>
 
-      {/* Header */}
       <div className="relative z-10 flex items-start justify-between gap-2 p-3">
         <PlayerMiniCard player={player} className="max-w-[200px] shrink-0" />
         <div className="flex items-center gap-2">
@@ -117,32 +129,30 @@ export function GardenScene() {
             Village
           </Link>
           <Link
-          to="/notifications"
-          className="focus-ring relative flex h-10 w-10 items-center justify-center rounded-full bg-white/85 shadow-sm"
-          aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
-        >
-          <Bell size={20} className="text-gray-600" />
-          {unreadCount > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-peach-400 text-xs font-bold text-white">
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </span>
-          )}
-        </Link>
+            to="/notifications"
+            className="focus-ring relative flex h-10 w-10 items-center justify-center rounded-full bg-white/85 shadow-sm"
+            aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
+          >
+            <Bell size={20} className="text-gray-600" />
+            {unreadCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-peach-400 text-xs font-bold text-white">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </Link>
         </div>
       </div>
 
       <CareNeedsBanner />
 
-      {/* Garden content */}
       <div className="relative z-10 flex flex-col items-center px-4 pb-4">
-        {!decorationMode && (
-          <GardenDecorationsLayer />
-        )}
+        {!decorationMode && <GardenDecorationsLayer />}
 
-        {/* Flowers decoration */}
         <div className="absolute bottom-28 flex w-full justify-around px-4" aria-hidden="true">
           {['🌼', '🌸', '🌷', '🌻'].map((f, i) => (
-            <span key={i} className="text-2xl opacity-80">{f}</span>
+            <span key={i} className="text-2xl opacity-80">
+              {f}
+            </span>
           ))}
         </div>
 
@@ -157,10 +167,7 @@ export function GardenScene() {
         />
 
         {activeButterflyId && (
-          <ButterflyWidget
-            butterflyId={activeButterflyId}
-            butterflies={butterflies}
-          />
+          <ButterflyWidget butterflyId={activeButterflyId} butterflies={butterflies} />
         )}
 
         {!activeButterflyId && !decorationMode && (
@@ -174,7 +181,17 @@ export function GardenScene() {
         )}
 
         <StatusSummary className="mt-4 w-full max-w-sm" />
-        <QuickActions className="mt-3 w-full max-w-sm" />
+
+        {!decorationMode && (
+          <div id="garden-pot-shelf" className="w-full">
+            <PlantShelf onSelectPlant={setSelectedPlant} />
+          </div>
+        )}
+
+        <QuickActions
+          className="mt-3 w-full max-w-sm"
+          onOpenGardenCenter={() => setShowGardenCenter(true)}
+        />
       </div>
 
       {theme === 'night' && (
@@ -184,6 +201,10 @@ export function GardenScene() {
       )}
 
       {showWelcomeBack && <WelcomeBackModal />}
+      {selectedPlant && (
+        <PlantCareSheet plant={selectedPlant} onClose={() => setSelectedPlant(null)} />
+      )}
+      {showGardenCenter && <GardenCenterPanel onClose={() => setShowGardenCenter(false)} />}
     </div>
   );
 }

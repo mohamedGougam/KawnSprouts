@@ -15,6 +15,43 @@ export type SproutEmotion =
 
 export type CareNeedLevel = 'content' | 'gentle' | 'urgent';
 
+/** Living plants purchased from the Garden Center */
+export type PlantSpeciesId =
+  | 'mint-sprout'
+  | 'berry-bush'
+  | 'lavender-calm'
+  | 'sunny-daisy'
+  | 'moon-fern';
+
+export interface GardenPlantSpecies {
+  id: PlantSpeciesId;
+  name: string;
+  description: string;
+  emoji: string;
+  priceGold: number;
+  /** How long until the plant wants water again */
+  waterIntervalMs: number;
+  /** How long until the plant wants fertilizer again */
+  fertilizerIntervalMs: number;
+  /** When true, fertilizer care is emphasized in reminders */
+  prefersFertilizer: boolean;
+  waterBoostGrowth: number;
+  fertilizeBoostGrowth: number;
+}
+
+export interface OwnedGardenPlant {
+  id: string;
+  speciesId: PlantSpeciesId;
+  purchasedAt: string;
+  lastWateredAt: string;
+  lastFertilizedAt: string;
+  growthPoints: number;
+  /** Slot index on the garden pot shelf (0-based) */
+  shelfSlot: number;
+  /** 0–100 plant vitality */
+  health: number;
+}
+
 export interface WorldPosition {
   x: number;
   y: number;
@@ -374,7 +411,7 @@ export interface AppNotification {
   message: string;
   read: boolean;
   createdAt: string;
-  type: 'info' | 'gift' | 'discovery' | 'friend' | 'mission';
+  type: 'info' | 'gift' | 'discovery' | 'friend' | 'mission' | 'care';
 }
 
 export interface GameSettings {
@@ -434,6 +471,12 @@ export interface PersistedGameState {
     butterfliesDiscovered: number;
   };
   lastWateredAt: string;
+  /** Living potted plants from the Garden Center */
+  gardenPlants: OwnedGardenPlant[];
+  /** Soft fertilizer packs ready to use on plants */
+  fertilizerPacks: number;
+  /** Reminder keys → last ISO time (avoids care notification spam) */
+  lastCareReminders: Record<string, string>;
   villagePosition: WorldPosition;
   discoveredWorldObjects: string[];
   discoveredSecrets: string[];

@@ -5,6 +5,7 @@ import { useGameStore } from '../../app/store/gameStore';
 import {
   VILLAGE_HOUSES,
   VILLAGE_SHOP,
+  VILLAGE_GARDEN_CENTER,
   WORLD_OBJECTS,
   FRIEND_WAYPOINTS,
   WILDLIFE,
@@ -14,6 +15,8 @@ import {
   PLAYER_SPROUT_ID,
   distanceBetween,
 } from '../../config/villageConfig';
+import { VillageGardenCenterBuilding } from './VillageGardenCenterBuilding';
+import { GardenCenterPanel } from '../garden/GardenCenterPanel';
 import { SECRET_DISCOVERIES } from '../../config/worldPropsConfig';
 import { WORLD_TREASURES } from '../../config/treasureConfig';
 import { isTreasureAvailable } from '../../services/treasureService';
@@ -164,6 +167,7 @@ export function VillageWorldView() {
   const [selectedObject, setSelectedObject] = useState<WorldObject | null>(null);
   const [selectedWildlife, setSelectedWildlife] = useState<WildlifeAnimal | null>(null);
   const [collectMsg, setCollectMsg] = useState('');
+  const [showGardenCenter, setShowGardenCenter] = useState(false);
   const [shoutInput, setShoutInput] = useState('');
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [threadInput, setThreadInput] = useState('');
@@ -551,6 +555,32 @@ export function VillageWorldView() {
                 aria-label={`Enter ${VILLAGE_SHOP.label} shop`}
               >
                 <VillageShopBuilding lanternsLit={atmosphere.lanternsLit} />
+              </button>
+            </div>
+          )}
+
+          {inView(VILLAGE_GARDEN_CENTER.position) && (
+            <div
+              className="absolute"
+              style={{
+                left: VILLAGE_GARDEN_CENTER.position.x,
+                top: VILLAGE_GARDEN_CENTER.position.y,
+                zIndex: depthZIndex(VILLAGE_GARDEN_CENTER.position.y) + 5,
+              }}
+            >
+              <button
+                type="button"
+                data-world-entity="true"
+                className="focus-ring rounded-2xl p-2 transition hover:scale-105 active:scale-95"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (outdoorsSuspended) return;
+                  unlockAudio();
+                  setShowGardenCenter(true);
+                }}
+                aria-label={`Enter ${VILLAGE_GARDEN_CENTER.label}`}
+              >
+                <VillageGardenCenterBuilding lanternsLit={atmosphere.lanternsLit} />
               </button>
             </div>
           )}
@@ -960,6 +990,8 @@ export function VillageWorldView() {
           {collectMsg}
         </div>
       )}
+
+      {showGardenCenter && <GardenCenterPanel onClose={() => setShowGardenCenter(false)} />}
     </div>
   );
 }

@@ -40,6 +40,18 @@ export const VILLAGE_SHOP = {
   trimColor: '#92400e',
 } as const;
 
+/** Buy living plants (5 gold) and fertilizer for the garden shelf */
+export const VILLAGE_GARDEN_CENTER = {
+  id: 'garden-center',
+  name: 'Garden Center',
+  label: 'Garden Center',
+  position: s(1480, 1680),
+  doorPosition: s(1480, 1720),
+  color: '#dcfce7',
+  roofColor: '#22c55e',
+  trimColor: '#166534',
+} as const;
+
 export const VILLAGE_HOUSES: VillageHouse[] = [
   { id: 'house-player', ownerId: 'player-1', ownerName: 'You', label: 'Your cottage', position: s(1200, 1750), color: '#fef3c7', roofColor: '#f97316' },
   { id: 'house-lina', ownerId: 'lina', ownerName: 'Lina', label: "Lina's home", position: s(980, 1620), color: '#ede9fe', roofColor: '#a78bfa' },

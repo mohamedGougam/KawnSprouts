@@ -1,5 +1,6 @@
 import { PLAYER_DEFAULT_POSITION } from '../config/villageConfig';
 import { STARTING_DIAMONDS, STARTING_GOLD, STORAGE_VERSION } from '../config/gameConfig';
+import { STARTING_FERTILIZER_PACKS } from '../config/gardenCenterConfig';
 import type {
   Butterfly,
   Flower,
@@ -165,6 +166,9 @@ export function createDefaultState(): PersistedGameState {
       butterfliesDiscovered: 0,
     },
     lastWateredAt: now,
+    gardenPlants: [],
+    fertilizerPacks: STARTING_FERTILIZER_PACKS,
+    lastCareReminders: {},
     villagePosition: { ...PLAYER_DEFAULT_POSITION },
     discoveredWorldObjects: [],
     discoveredSecrets: [],

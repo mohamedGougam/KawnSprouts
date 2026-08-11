@@ -75,6 +75,11 @@ export class LocalStorageGameStateRepository implements GameStateRepository {
     if (!merged.furniturePlacements) merged.furniturePlacements = defaults.furniturePlacements;
     if (!merged.shopPurchaseHistory) merged.shopPurchaseHistory = defaults.shopPurchaseHistory;
     if (!merged.shopState) merged.shopState = defaults.shopState;
+    if (!merged.gardenPlants) merged.gardenPlants = defaults.gardenPlants;
+    if (typeof merged.fertilizerPacks !== 'number') {
+      merged.fertilizerPacks = defaults.fertilizerPacks;
+    }
+    if (!merged.lastCareReminders) merged.lastCareReminders = {};
     // Migrate legacy house shop items into unified inventory
     for (const legacyId of merged.houseProgress.ownedItemIds ?? []) {
       if (!merged.shopInventory.some((o) => o.itemId === legacyId)) {

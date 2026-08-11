@@ -1,14 +1,15 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { Droplets, Bird, Sparkles, Paintbrush } from 'lucide-react';
+import { Droplets, Bird, Sparkles, Paintbrush, Sprout } from 'lucide-react';
 import { useGameStore } from '../../app/store/gameStore';
 import { Link } from 'react-router-dom';
 import { formatCooldown } from '../../utils/gameUtils';
 
 interface QuickActionsProps {
   className?: string;
+  onOpenGardenCenter?: () => void;
 }
 
-export function QuickActions({ className = '' }: QuickActionsProps) {
+export function QuickActions({ className = '', onOpenGardenCenter }: QuickActionsProps) {
   const waterSprout = useGameStore((s) => s.waterSprout);
   const feedBirds = useGameStore((s) => s.feedBirds);
   const enterDecorationMode = useGameStore((s) => s.enterDecorationMode);
@@ -26,7 +27,7 @@ export function QuickActions({ className = '' }: QuickActionsProps) {
 
   return (
     <div className={className}>
-      <div className="flex justify-center gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         <ActionButton
           icon={<Droplets size={20} />}
           label="Water"
@@ -47,6 +48,9 @@ export function QuickActions({ className = '' }: QuickActionsProps) {
         />
         <ActionButton icon={<Sparkles size={20} />} label="Activities" asLink to="/activities" />
         <ActionButton icon={<Paintbrush size={20} />} label="Decorate" onClick={enterDecorationMode} />
+        {onOpenGardenCenter && (
+          <ActionButton icon={<Sprout size={20} />} label="Plants" onClick={onOpenGardenCenter} />
+        )}
       </div>
       {message && (
         <p className="mt-2 text-center text-xs text-gray-600" role="status">
