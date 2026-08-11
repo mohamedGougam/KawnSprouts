@@ -24,7 +24,7 @@ export function ButterflyWidget({ butterflyId, butterflies }: ButterflyWidgetPro
   return (
     <motion.button
       type="button"
-      className="focus-ring absolute right-8 top-1/2 z-30"
+      className="focus-ring absolute right-4 top-28 z-20"
       animate={{ y: [0, -15, 0], x: [0, 10, 0] }}
       transition={{ duration: 3, repeat: Infinity }}
       onClick={() => collectButterfly(butterflyId)}

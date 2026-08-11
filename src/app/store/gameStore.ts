@@ -7,6 +7,7 @@ import type {
   Player,
   PlayerAvatar,
   PlayerPrivacy,
+  PlantSpeciesId,
   SproutColor,
   SproutEmotion,
   WorldPosition,
@@ -58,12 +59,15 @@ import type { FurniturePlacement, ShopCategory } from '../../features/shop/model
 import {
   collectDueCareReminders,
   fertilizeGardenPlant as fertilizeGardenPlantService,
+  normalizeGardenPlants,
+  placePlantInSoil as placePlantInSoilService,
   purchaseFertilizerPack as purchaseFertilizerPackService,
   purchaseGardenPlant as purchaseGardenPlantService,
+  returnPlantToShelf as returnPlantToShelfService,
+  sellGardenPlant as sellGardenPlantService,
   waterGardenPlant as waterGardenPlantService,
 } from '../../services/plantCareService';
 import { WATER_GENTLE_MS } from '../../services/careNeedsService';
-import type { PlantSpeciesId } from '../../models';
 
 // Mutable so AppRouter can swap in the API-backed repository at runtime.
 // Default: localStorage (works everywhere, no auth required).
@@ -78,8 +82,10 @@ export function setActiveRepo(next: typeof _repo) {
 interface GameStore extends PersistedGameState {
   hydrated: boolean;
   pendingGardenLayout: DecorationPlacement[] | null;
+  pendingGardenPlants: import('../../models').OwnedGardenPlant[] | null;
   decorationMode: boolean;
   selectedDecorationId: string | null;
+  selectedPlantId: string | null;
   activeButterflyId: string | null;
   showWelcomeBack: boolean;
   welcomeBackMessage: string;
@@ -189,6 +195,10 @@ interface GameStore extends PersistedGameState {
   purchaseFertilizerPack: (packs?: number) => { success: boolean; message: string };
   waterGardenPlant: (plantId: string) => { success: boolean; message: string };
   fertilizeGardenPlant: (plantId: string) => { success: boolean; message: string };
+  sellGardenPlant: (plantId: string) => { success: boolean; message: string };
+  selectPlantForDecor: (plantId: string | null) => void;
+  placePlantInSoil: (position: GardenCell) => { success: boolean; message: string };
+  returnPlantToShelfFromDecor: (plantId: string) => { success: boolean; message: string };
   /** Enqueue Kawniee + plant care reminders into the notification inbox */
   syncCareNotifications: () => void;
 }
@@ -227,8 +237,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   ...createDefaultState(),
   hydrated: false,
   pendingGardenLayout: null,
+  pendingGardenPlants: null,
   decorationMode: false,
   selectedDecorationId: null,
+  selectedPlantId: null,
   activeButterflyId: null,
   showWelcomeBack: false,
   welcomeBackMessage: '',
@@ -721,6 +733,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set((s) => ({
       decorationMode: true,
       pendingGardenLayout: [...s.garden.placements],
+      pendingGardenPlants: normalizeGardenPlants(s.gardenPlants ?? []).map((p) => ({ ...p })),
+      selectedDecorationId: null,
+      selectedPlantId: null,
     })),
 
   exitDecorationMode: (save) => {
@@ -729,16 +744,27 @@ export const useGameStore = create<GameStore>((set, get) => ({
         return {
           decorationMode: false,
           selectedDecorationId: null,
+          selectedPlantId: null,
           garden: { ...s.garden, placements: s.pendingGardenLayout },
+          gardenPlants: s.pendingGardenPlants
+            ? normalizeGardenPlants(s.pendingGardenPlants)
+            : s.gardenPlants,
           pendingGardenLayout: null,
+          pendingGardenPlants: null,
         };
       }
-      return { decorationMode: false, selectedDecorationId: null, pendingGardenLayout: null };
+      return {
+        decorationMode: false,
+        selectedDecorationId: null,
+        selectedPlantId: null,
+        pendingGardenLayout: null,
+        pendingGardenPlants: null,
+      };
     });
     get().persist();
   },
 
-  selectDecoration: (id) => set({ selectedDecorationId: id }),
+  selectDecoration: (id) => set({ selectedDecorationId: id, selectedPlantId: null }),
 
   placeDecoration: (position) => {
     const s = get();
@@ -1514,6 +1540,54 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
     get().persist();
     get().trackMissionAction('fertilizePlant');
+    return { success: true, message: result.message };
+  },
+
+  sellGardenPlant: (plantId) => {
+    const s = get();
+    const result = sellGardenPlantService(
+      plantId,
+      s.gardenPlants ?? [],
+      s.currency,
+      s.currencyTransactions,
+    );
+    if (!result.success || !result.plants || !result.balance || !result.transactions) {
+      return { success: false, message: result.message };
+    }
+    set({
+      gardenPlants: result.plants,
+      currency: result.balance,
+      currencyTransactions: result.transactions,
+      notifications: addNotification(s, result.message, 'info'),
+    });
+    get().persist();
+    return { success: true, message: result.message };
+  },
+
+  selectPlantForDecor: (plantId) => set({ selectedPlantId: plantId, selectedDecorationId: null }),
+
+  placePlantInSoil: (position) => {
+    const s = get();
+    if (!s.selectedPlantId) return { success: false, message: 'Select a plant first.' };
+    const plants = s.pendingGardenPlants ?? s.gardenPlants ?? [];
+    const result = placePlantInSoilService(s.selectedPlantId, position, plants);
+    if (!result.success || !result.plants) return { success: false, message: result.message };
+    set({
+      pendingGardenPlants: result.plants,
+      selectedPlantId: null,
+    });
+    return { success: true, message: result.message };
+  },
+
+  returnPlantToShelfFromDecor: (plantId) => {
+    const s = get();
+    const plants = s.pendingGardenPlants ?? s.gardenPlants ?? [];
+    const result = returnPlantToShelfService(plantId, plants);
+    if (!result.success || !result.plants) return { success: false, message: result.message };
+    set({
+      pendingGardenPlants: result.plants,
+      selectedPlantId: null,
+    });
     return { success: true, message: result.message };
   },
 

@@ -148,14 +148,6 @@ export function GardenScene() {
       <div className="relative z-10 flex flex-col items-center px-4 pb-4">
         {!decorationMode && <GardenDecorationsLayer />}
 
-        <div className="absolute bottom-28 flex w-full justify-around px-4" aria-hidden="true">
-          {['🌼', '🌸', '🌷', '🌻'].map((f, i) => (
-            <span key={i} className="text-2xl opacity-80">
-              {f}
-            </span>
-          ))}
-        </div>
-
         <SproutCharacter
           color={sprout.color}
           emotion={displayEmotion}
@@ -180,16 +172,16 @@ export function GardenScene() {
           </button>
         )}
 
-        <StatusSummary className="mt-4 w-full max-w-sm" />
+        <StatusSummary className="relative z-20 mt-4 w-full max-w-sm" />
 
         {!decorationMode && (
-          <div id="garden-pot-shelf" className="w-full">
+          <div id="garden-pot-shelf" className="relative z-20 w-full">
             <PlantShelf onSelectPlant={setSelectedPlant} />
           </div>
         )}
 
         <QuickActions
-          className="mt-3 w-full max-w-sm"
+          className="relative z-30 mt-3 w-full max-w-sm"
           onOpenGardenCenter={() => setShowGardenCenter(true)}
         />
       </div>

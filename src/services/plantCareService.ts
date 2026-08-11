@@ -1,14 +1,24 @@
-import type { CareNeedLevel, GardenPlantSpecies, OwnedGardenPlant } from '../models';
+import type {
+  CareNeedLevel,
+  CurrencyBalance,
+  CurrencyTransaction,
+  GardenCell,
+  GardenPlantSpecies,
+  OwnedGardenPlant,
+} from '../models';
 import {
   CARE_REMINDER_COOLDOWN_MS,
   FERTILIZER_PACK_PRICE_GOLD,
   FERTILIZER_PACK_SIZE,
   GARDEN_PLANT_PRICE_GOLD,
+  PLANT_SELL_REFUND_GOLD,
+  formatFertilizerCadence,
+  formatWaterCadence,
   getNextShelfSlot,
   getPlantSpecies,
+  getShelfPlants,
 } from '../config/gardenCenterConfig';
 import { applyTransaction, canAfford } from './currencyService';
-import type { CurrencyBalance, CurrencyTransaction } from '../models';
 import { generateId } from '../utils/gameUtils';
 
 export interface PlantNeedDetail {
@@ -18,13 +28,39 @@ export interface PlantNeedDetail {
   actionLabel: string;
 }
 
+export interface PlantSoilReadiness {
+  ready: boolean;
+  growthPoints: number;
+  required: number;
+  remaining: number;
+  message: string;
+}
+
 export interface PlantCareStatus {
   plant: OwnedGardenPlant;
   species: GardenPlantSpecies;
   water: PlantNeedDetail;
   fertilizer: PlantNeedDetail;
-  /** Highest urgency across water + fertilizer */
   overall: CareNeedLevel;
+  soil: PlantSoilReadiness;
+  lesson: string;
+  waterCadence: string;
+  fertilizerCadence: string;
+}
+
+export function normalizeGardenPlant(plant: OwnedGardenPlant): OwnedGardenPlant {
+  return {
+    ...plant,
+    location: plant.location ?? 'shelf',
+    shelfSlot: plant.location === 'soil' ? null : (plant.shelfSlot ?? 0),
+    soilPosition: plant.soilPosition ?? null,
+    watersGiven: plant.watersGiven ?? 0,
+    fertilizersGiven: plant.fertilizersGiven ?? 0,
+  };
+}
+
+export function normalizeGardenPlants(plants: OwnedGardenPlant[]): OwnedGardenPlant[] {
+  return (plants ?? []).map(normalizeGardenPlant);
 }
 
 function needFromElapsed(
@@ -76,12 +112,44 @@ function maxLevel(a: CareNeedLevel, b: CareNeedLevel): CareNeedLevel {
   return rank[a] >= rank[b] ? a : b;
 }
 
+export function getSoilReadiness(plant: OwnedGardenPlant, species: GardenPlantSpecies): PlantSoilReadiness {
+  const required = species.shelfReadyGrowth;
+  const remaining = Math.max(0, required - plant.growthPoints);
+  const ready = remaining === 0;
+  if (plant.location === 'soil') {
+    return {
+      ready: true,
+      growthPoints: plant.growthPoints,
+      required,
+      remaining: 0,
+      message: `${species.name} is growing in the garden soil.`,
+    };
+  }
+  if (ready) {
+    return {
+      ready: true,
+      growthPoints: plant.growthPoints,
+      required,
+      remaining: 0,
+      message: `${species.name} is ready to move to the soil! Open Decorate to plant it.`,
+    };
+  }
+  return {
+    ready: false,
+    growthPoints: plant.growthPoints,
+    required,
+    remaining,
+    message: `${species.name} needs more time on the shelf (${plant.growthPoints}/${required} growth). Keep watering and fertilizing.`,
+  };
+}
+
 export function getPlantCareStatus(plant: OwnedGardenPlant, now = Date.now()): PlantCareStatus | null {
-  const species = getPlantSpecies(plant.speciesId);
+  const normalized = normalizeGardenPlant(plant);
+  const species = getPlantSpecies(normalized.speciesId);
   if (!species) return null;
 
-  const waterElapsed = now - new Date(plant.lastWateredAt).getTime();
-  const fertElapsed = now - new Date(plant.lastFertilizedAt).getTime();
+  const waterElapsed = now - new Date(normalized.lastWateredAt).getTime();
+  const fertElapsed = now - new Date(normalized.lastFertilizedAt).getTime();
 
   const water = needFromElapsed(waterElapsed, species.waterIntervalMs, 'water', species.name);
   const fertilizer = needFromElapsed(
@@ -92,11 +160,15 @@ export function getPlantCareStatus(plant: OwnedGardenPlant, now = Date.now()): P
   );
 
   return {
-    plant,
+    plant: normalized,
     species,
     water,
     fertilizer,
     overall: maxLevel(water.level, fertilizer.level),
+    soil: getSoilReadiness(normalized, species),
+    lesson: species.careLesson,
+    waterCadence: formatWaterCadence(species),
+    fertilizerCadence: formatFertilizerCadence(species),
   };
 }
 
@@ -104,7 +176,7 @@ export function listPlantCareStatuses(
   plants: OwnedGardenPlant[],
   now = Date.now(),
 ): PlantCareStatus[] {
-  return plants
+  return normalizeGardenPlants(plants)
     .map((p) => getPlantCareStatus(p, now))
     .filter((s): s is PlantCareStatus => s !== null)
     .sort((a, b) => {
@@ -129,9 +201,11 @@ export function purchaseGardenPlant(
   const species = getPlantSpecies(speciesId);
   if (!species) return { success: false, message: 'Plant not found at the Garden Center.' };
 
-  const slot = getNextShelfSlot(plants.map((p) => p.shelfSlot));
+  const normalized = normalizeGardenPlants(plants);
+  const shelf = getShelfPlants(normalized);
+  const slot = getNextShelfSlot(shelf.map((p) => p.shelfSlot as number));
   if (slot === null) {
-    return { success: false, message: 'Your pot shelf is full. Care for the plants you have first!' };
+    return { success: false, message: 'Both pot shelves are full. Sell or plant some in soil first!' };
   }
 
   const price = species.priceGold ?? GARDEN_PLANT_PRICE_GOLD;
@@ -164,15 +238,56 @@ export function purchaseGardenPlant(
     growthPoints: 0,
     shelfSlot: slot,
     health: 100,
+    location: 'shelf',
+    soilPosition: null,
+    watersGiven: 0,
+    fertilizersGiven: 0,
   };
 
   return {
     success: true,
     message: `${species.name} is on your shelf in a cozy pot!`,
-    plants: [...plants, plant],
+    plants: [...normalized, plant],
     balance: spent.balance,
     transactions: spent.transactions,
     plant,
+  };
+}
+
+export function sellGardenPlant(
+  plantId: string,
+  plants: OwnedGardenPlant[],
+  balance: CurrencyBalance,
+  transactions: CurrencyTransaction[],
+): {
+  success: boolean;
+  message: string;
+  plants?: OwnedGardenPlant[];
+  balance?: CurrencyBalance;
+  transactions?: CurrencyTransaction[];
+} {
+  const normalized = normalizeGardenPlants(plants);
+  const plant = normalized.find((p) => p.id === plantId);
+  if (!plant) return { success: false, message: 'Plant not found.' };
+  const species = getPlantSpecies(plant.speciesId);
+  const refund = species?.priceGold ?? PLANT_SELL_REFUND_GOLD;
+
+  const earned = applyTransaction(
+    balance,
+    transactions,
+    'gold',
+    refund,
+    'earn',
+    `Sold plant: ${species?.name ?? 'plant'}`,
+  );
+  if (!earned.success) return { success: false, message: 'Could not refund gold.' };
+
+  return {
+    success: true,
+    message: `Returned ${species?.name ?? 'plant'} for ${refund} gold.`,
+    plants: normalized.filter((p) => p.id !== plantId),
+    balance: earned.balance,
+    transactions: earned.transactions,
   };
 }
 
@@ -218,9 +333,10 @@ export function waterGardenPlant(
   plantId: string,
   plants: OwnedGardenPlant[],
 ): { success: boolean; message: string; plants?: OwnedGardenPlant[] } {
-  const idx = plants.findIndex((p) => p.id === plantId);
+  const normalized = normalizeGardenPlants(plants);
+  const idx = normalized.findIndex((p) => p.id === plantId);
   if (idx < 0) return { success: false, message: 'Plant not found.' };
-  const plant = plants[idx];
+  const plant = normalized[idx];
   const species = getPlantSpecies(plant.speciesId);
   if (!species) return { success: false, message: 'Unknown plant type.' };
 
@@ -229,12 +345,13 @@ export function waterGardenPlant(
     return { success: false, message: `${species.name} is already nicely watered.` };
   }
 
-  const next = [...plants];
+  const next = [...normalized];
   next[idx] = {
     ...plant,
     lastWateredAt: new Date().toISOString(),
     growthPoints: plant.growthPoints + species.waterBoostGrowth,
     health: Math.min(100, plant.health + 12),
+    watersGiven: plant.watersGiven + 1,
   };
   return {
     success: true,
@@ -256,9 +373,10 @@ export function fertilizeGardenPlant(
   if (fertilizerPacks < 1) {
     return { success: false, message: 'No fertilizer packs left. Visit the Garden Center!' };
   }
-  const idx = plants.findIndex((p) => p.id === plantId);
+  const normalized = normalizeGardenPlants(plants);
+  const idx = normalized.findIndex((p) => p.id === plantId);
   if (idx < 0) return { success: false, message: 'Plant not found.' };
-  const plant = plants[idx];
+  const plant = normalized[idx];
   const species = getPlantSpecies(plant.speciesId);
   if (!species) return { success: false, message: 'Unknown plant type.' };
 
@@ -267,12 +385,13 @@ export function fertilizeGardenPlant(
     return { success: false, message: `${species.name} soil is already rich enough for now.` };
   }
 
-  const next = [...plants];
+  const next = [...normalized];
   next[idx] = {
     ...plant,
     lastFertilizedAt: new Date().toISOString(),
     growthPoints: plant.growthPoints + species.fertilizeBoostGrowth,
     health: Math.min(100, plant.health + 15),
+    fertilizersGiven: plant.fertilizersGiven + 1,
   };
   return {
     success: true,
@@ -282,12 +401,94 @@ export function fertilizeGardenPlant(
   };
 }
 
+function soilCellTaken(plants: OwnedGardenPlant[], cell: GardenCell, exceptId?: string): boolean {
+  return plants.some(
+    (p) =>
+      p.id !== exceptId &&
+      p.location === 'soil' &&
+      p.soilPosition?.x === cell.x &&
+      p.soilPosition?.y === cell.y,
+  );
+}
+
+export function placePlantInSoil(
+  plantId: string,
+  cell: GardenCell,
+  plants: OwnedGardenPlant[],
+): { success: boolean; message: string; plants?: OwnedGardenPlant[] } {
+  const normalized = normalizeGardenPlants(plants);
+  const idx = normalized.findIndex((p) => p.id === plantId);
+  if (idx < 0) return { success: false, message: 'Plant not found.' };
+  const plant = normalized[idx];
+  const species = getPlantSpecies(plant.speciesId);
+  if (!species) return { success: false, message: 'Unknown plant type.' };
+
+  if (plant.location === 'shelf') {
+    const readiness = getSoilReadiness(plant, species);
+    if (!readiness.ready) {
+      return { success: false, message: readiness.message };
+    }
+  }
+
+  if (soilCellTaken(normalized, cell, plantId)) {
+    return { success: false, message: 'Another plant is already in that soil spot.' };
+  }
+
+  const next = [...normalized];
+  next[idx] = {
+    ...plant,
+    location: 'soil',
+    shelfSlot: null,
+    soilPosition: { ...cell },
+  };
+
+  return {
+    success: true,
+    message:
+      plant.location === 'soil'
+        ? `Moved ${species.name} to a new soil spot.`
+        : `${species.name} left the shelf and is planted in the soil!`,
+    plants: next,
+  };
+}
+
+export function returnPlantToShelf(
+  plantId: string,
+  plants: OwnedGardenPlant[],
+): { success: boolean; message: string; plants?: OwnedGardenPlant[] } {
+  const normalized = normalizeGardenPlants(plants);
+  const idx = normalized.findIndex((p) => p.id === plantId);
+  if (idx < 0) return { success: false, message: 'Plant not found.' };
+  const plant = normalized[idx];
+  if (plant.location !== 'soil') {
+    return { success: false, message: 'That plant is already on the shelf.' };
+  }
+  const species = getPlantSpecies(plant.speciesId);
+  const shelf = getShelfPlants(normalized.filter((p) => p.id !== plantId));
+  const slot = getNextShelfSlot(shelf.map((p) => p.shelfSlot as number));
+  if (slot === null) {
+    return { success: false, message: 'No free shelf slot. Sell a plant or free a spot first.' };
+  }
+
+  const next = [...normalized];
+  next[idx] = {
+    ...plant,
+    location: 'shelf',
+    shelfSlot: slot,
+    soilPosition: null,
+  };
+  return {
+    success: true,
+    message: `${species?.name ?? 'Plant'} is back on the pot shelf.`,
+    plants: next,
+  };
+}
+
 export interface CareReminderCandidate {
   key: string;
   message: string;
 }
 
-/** Build Kawniee + plant care reminders that are due. */
 export function collectDueCareReminders(opts: {
   sproutName: string;
   lastWateredAt: string;
@@ -313,10 +514,10 @@ export function collectDueCareReminders(opts: {
     });
   }
 
-  for (const plant of opts.plants) {
+  for (const plant of normalizeGardenPlants(opts.plants)) {
     const status = getPlantCareStatus(plant, now);
     if (!status) continue;
-    const { species, water, fertilizer } = status;
+    const { species, water, fertilizer, soil } = status;
 
     if (water.level !== 'content' && canRemind(`plant-${plant.id}-water`)) {
       due.push({
@@ -326,13 +527,23 @@ export function collectDueCareReminders(opts: {
     }
 
     if (fertilizer.level !== 'content' && canRemind(`plant-${plant.id}-fertilizer`)) {
-      // Prefer fertilizer reminder for nutrient-loving types when both are due
       if (species.prefersFertilizer || fertilizer.level === 'urgent' || water.level === 'content') {
         due.push({
           key: `plant-${plant.id}-fertilizer`,
           message: `${species.emoji} ${fertilizer.message} Grab a fertilizer pack if you need one.`,
         });
       }
+    }
+
+    if (
+      plant.location === 'shelf' &&
+      soil.ready &&
+      canRemind(`plant-${plant.id}-transplant`)
+    ) {
+      due.push({
+        key: `plant-${plant.id}-transplant`,
+        message: `${species.emoji} ${species.name} is ready for soil — use Decorate to plant it in the ground.`,
+      });
     }
   }
 

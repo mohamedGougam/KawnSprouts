@@ -4,6 +4,7 @@ import { normalizeWorldPosition } from '../config/villageConfig';
 import { migrateLegacyChats } from '../services/villageChatService';
 import { ensureTreasureDay } from '../services/treasureService';
 import { createDefaultState } from '../data/initialData';
+import { normalizeGardenPlants } from '../services/plantCareService';
 
 export interface GameStateRepository {
   /** May be async (API-backed) or sync-wrapped-in-Promise (localStorage) */
@@ -76,6 +77,7 @@ export class LocalStorageGameStateRepository implements GameStateRepository {
     if (!merged.shopPurchaseHistory) merged.shopPurchaseHistory = defaults.shopPurchaseHistory;
     if (!merged.shopState) merged.shopState = defaults.shopState;
     if (!merged.gardenPlants) merged.gardenPlants = defaults.gardenPlants;
+    else merged.gardenPlants = normalizeGardenPlants(merged.gardenPlants);
     if (typeof merged.fertilizerPacks !== 'number') {
       merged.fertilizerPacks = defaults.fertilizerPacks;
     }

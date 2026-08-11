@@ -21,7 +21,12 @@ export type PlantSpeciesId =
   | 'berry-bush'
   | 'lavender-calm'
   | 'sunny-daisy'
-  | 'moon-fern';
+  | 'moon-fern'
+  | 'snake-plant'
+  | 'aloe-friend'
+  | 'basil-buddy'
+  | 'rose-bud'
+  | 'cactus-pip';
 
 export interface GardenPlantSpecies {
   id: PlantSpeciesId;
@@ -37,6 +42,14 @@ export interface GardenPlantSpecies {
   prefersFertilizer: boolean;
   waterBoostGrowth: number;
   fertilizeBoostGrowth: number;
+  /** Growth points needed on the shelf before soil transplant */
+  shelfReadyGrowth: number;
+  /** Educational: approx waterings per day */
+  waterTimesPerDay: number;
+  /** Educational: fertilizer cadence in days */
+  fertilizerEveryDays: number;
+  /** Short lesson about this plant's care nature */
+  careLesson: string;
 }
 
 export interface OwnedGardenPlant {
@@ -46,10 +59,15 @@ export interface OwnedGardenPlant {
   lastWateredAt: string;
   lastFertilizedAt: string;
   growthPoints: number;
-  /** Slot index on the garden pot shelf (0-based) */
-  shelfSlot: number;
+  /** Slot index on the garden pot shelf (0-based); null when in soil */
+  shelfSlot: number | null;
   /** 0–100 plant vitality */
   health: number;
+  /** Nursery shelf vs planted in garden soil */
+  location: 'shelf' | 'soil';
+  soilPosition?: GardenCell | null;
+  watersGiven: number;
+  fertilizersGiven: number;
 }
 
 export interface WorldPosition {

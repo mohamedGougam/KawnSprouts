@@ -6,7 +6,11 @@ import {
   GARDEN_PLANT_PRICE_GOLD,
   GARDEN_PLANT_SPECIES,
   GARDEN_SHELF_SLOTS,
+  formatFertilizerCadence,
+  formatWaterCadence,
+  getShelfPlants,
 } from '../../config/gardenCenterConfig';
+import { normalizeGardenPlants } from '../../services/plantCareService';
 
 interface GardenCenterPanelProps {
   onClose: () => void;
@@ -20,15 +24,14 @@ export function GardenCenterPanel({ onClose }: GardenCenterPanelProps) {
   const purchaseFertilizerPack = useGameStore((s) => s.purchaseFertilizerPack);
   const [message, setMessage] = useState('');
 
-  const slotsLeft = GARDEN_SHELF_SLOTS - (plants?.length ?? 0);
+  const shelfCount = getShelfPlants(normalizeGardenPlants(plants ?? [])).length;
+  const slotsLeft = GARDEN_SHELF_SLOTS - shelfCount;
 
   const careHints = useMemo(
     () =>
       GARDEN_PLANT_SPECIES.map((sp) => ({
         id: sp.id,
-        tip: sp.prefersFertilizer
-          ? 'Loves fertilizer'
-          : `Water every ~${Math.round(sp.waterIntervalMs / 3_600_000)}h`,
+        tip: `Water ${formatWaterCadence(sp)} · Fertilizer ${formatFertilizerCadence(sp)} · Soil at ${sp.shelfReadyGrowth} growth`,
       })),
     [],
   );
@@ -65,6 +68,11 @@ export function GardenCenterPanel({ onClose }: GardenCenterPanelProps) {
           </span>
         </div>
 
+        <p className="mb-2 text-[11px] text-stone-500">
+          Each plant has its own watering and fertilizer rhythm. Nurture pots on the shelf until they
+          are ready for soil.
+        </p>
+
         <ul className="space-y-2">
           {GARDEN_PLANT_SPECIES.map((sp) => {
             const tip = careHints.find((h) => h.id === sp.id)?.tip;
@@ -80,6 +88,7 @@ export function GardenCenterPanel({ onClose }: GardenCenterPanelProps) {
                   <p className="font-semibold text-stone-900">{sp.name}</p>
                   <p className="text-xs text-stone-600">{sp.description}</p>
                   <p className="mt-0.5 text-[10px] font-medium text-emerald-700">{tip}</p>
+                  <p className="mt-0.5 text-[10px] italic text-stone-500">{sp.careLesson}</p>
                 </div>
                 <button
                   type="button"
@@ -102,7 +111,7 @@ export function GardenCenterPanel({ onClose }: GardenCenterPanelProps) {
             <div>
               <p className="font-semibold text-stone-900">Soft fertilizer pack</p>
               <p className="text-xs text-stone-600">
-                Use on plants that need nutrients — Berry Bush & Moon Fern love these.
+                Use on plants that need nutrients — Berry, Basil, Rose & Moon Fern love these.
               </p>
             </div>
             <button
@@ -126,7 +135,7 @@ export function GardenCenterPanel({ onClose }: GardenCenterPanelProps) {
         )}
 
         <p className="mt-3 flex items-center justify-center gap-1 text-[10px] text-stone-400">
-          <Droplets size={12} /> Purchased plants appear on your garden pot shelf
+          <Droplets size={12} /> Purchased plants appear on your garden pot shelves
         </p>
       </div>
     </div>
