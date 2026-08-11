@@ -125,8 +125,16 @@ function AppRoutes() {
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<VillageWorldView />} />
-          <Route path="/home" element={<><GardenScene />{decorationMode && <DecorationModePanel />}</>} />
-          <Route path="/activities" element={<ActivitiesPage />} />
+          <Route path="/home" element={<ActivitiesPage />} />
+          <Route
+            path="/activities"
+            element={
+              <>
+                <GardenScene />
+                {decorationMode && <DecorationModePanel />}
+              </>
+            }
+          />
           <Route path="/friends" element={<FriendsPage />} />
           <Route path="/collections" element={<CollectionsPage />} />
           <Route path="/profile" element={<ProfilePage />} />

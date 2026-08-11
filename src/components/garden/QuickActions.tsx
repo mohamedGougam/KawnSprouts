@@ -46,7 +46,7 @@ export function QuickActions({ className = '', onOpenGardenCenter }: QuickAction
             if (!result.success && result.message) setMessage(result.message);
           }}
         />
-        <ActionButton icon={<Sparkles size={20} />} label="Activities" asLink to="/activities" />
+        <ActionButton icon={<Sparkles size={20} />} label="Care" asLink to="/home" />
         <ActionButton icon={<Paintbrush size={20} />} label="Decorate" onClick={enterDecorationMode} />
         {onOpenGardenCenter && (
           <ActionButton icon={<Sprout size={20} />} label="Plants" onClick={onOpenGardenCenter} />

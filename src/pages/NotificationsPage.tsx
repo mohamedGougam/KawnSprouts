@@ -58,7 +58,7 @@ export function NotificationsPage() {
               <p className="text-sm">{n.message}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {n.type === 'care' && (
-                  <Link to="/home" className="text-xs font-semibold text-emerald-600">
+                  <Link to="/activities" className="text-xs font-semibold text-emerald-600">
                     Open garden
                   </Link>
                 )}

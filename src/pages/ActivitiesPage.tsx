@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { waterYourKawniee } from '../config/terminology';
+import { waterYourKawniee, myKawniee } from '../config/terminology';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useGameStore } from '../app/store/gameStore';
 import { QUIET_TIME_MESSAGES } from '../config/gameConfig';
@@ -85,7 +85,7 @@ export function ActivitiesPage() {
 
   return (
     <div className={`relative p-4 ${quietActive ? 'opacity-80' : ''}`}>
-      <h1 className="mb-2 text-xl font-bold text-gray-800">Activities</h1>
+      <h1 className="mb-2 text-xl font-bold text-gray-800">{myKawniee()}</h1>
       <p className="mb-6 text-sm text-gray-600">Gentle ways to care for {sprout.name}</p>
 
       <section className="mb-6 space-y-3">
