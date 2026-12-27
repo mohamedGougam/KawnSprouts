@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
+import { ZoomIn, ZoomOut } from 'lucide-react';
 import { Model, hasModel, toonSteps } from './Model';
 import { StyleSwitch, usePixelCanvas } from './pixelStyle';
 import { Kawniee } from './Kawniee';
@@ -171,6 +172,22 @@ function FollowCamera({ target, view }: { target: WorldPosition; view: React.Ref
     camera.position.set(focus.current.x + Math.sin(angle) * distance * 0.7, distance * 0.8, focus.current.z + Math.cos(angle) * distance * 0.7);
     camera.lookAt(focus.current.x, 0.8, focus.current.z);
   });
+  useFrame(({ scene }) => {
+    const extra = Math.max(0, view.current.distance - HOME_DISTANCE) * 1.06;
+    if (scene.fog instanceof THREE.Fog) {
+      scene.fog.near = 35 + extra;
+      scene.fog.far = 75 + extra;
+    }
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.DirectionalLight)) return;
+      const half = Math.max(22, view.current.distance * 1.3);
+      const box = o.shadow.camera;
+      if (box.right === half) return;
+      box.left = box.bottom = -half;
+      box.right = box.top = half;
+      box.updateProjectionMatrix();
+    });
+  });
   return null;
 }
 
@@ -237,15 +254,24 @@ function Scenery({ onHouse, onShop, onGarden, onSecret }: Pick<Props, 'onHouse' 
   );
 }
 
+const HOME_DISTANCE = 17;
+const MAX_DISTANCE = 45;
+
 export function Village3D(props: Props) {
-  const view = useRef({ angle: 0.4, distance: 17 });
+  const view = useRef({ angle: 0.4, distance: HOME_DISTANCE });
+  const [farthest, setFarthest] = useState(false);
   const drag = useRef<number | null>(null);
   const [ready, setReady] = useState(false);
   const look = usePixelCanvas();
   // The demo dims its lights and sky a little in pixel mode.
   const light = Math.PI * (look.pixel ? 0.55 : 0.68) * (props.night ? 0.8 : 1);
   const sky = raw(props.night ? '#4a5f8f' : '#bfe6f5', look.pixel ? 0.7 : 1);
-  const zoom = (f: number) => { view.current.distance = Math.min(45, Math.max(8, view.current.distance * f)); };
+  const zoom = (f: number) => {
+    view.current.distance = Math.min(MAX_DISTANCE, Math.max(8, view.current.distance * f));
+    setFarthest(view.current.distance === MAX_DISTANCE);
+  };
+  // each tap steps further out; from the farthest view, one tap comes back
+  const zoomButton = () => zoom(farthest ? HOME_DISTANCE / MAX_DISTANCE : 1.4);
   return (
     <div
       className="absolute inset-0 touch-none"
@@ -301,6 +327,15 @@ export function Village3D(props: Props) {
       <div className="pointer-events-none absolute inset-x-0 top-2 z-30 flex justify-center">
         <StyleSwitch />
       </div>
+      <button
+        type="button"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={zoomButton}
+        className="focus-ring absolute bottom-24 right-3 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-emerald-500/55 text-white shadow-sm backdrop-blur-md transition-colors hover:bg-emerald-500/75"
+        aria-label={farthest ? 'Zoom back in' : 'Zoom out'}
+      >
+        {farthest ? <ZoomIn size={18} strokeWidth={2.25} /> : <ZoomOut size={18} strokeWidth={2.25} />}
+      </button>
     </div>
   );
 }
