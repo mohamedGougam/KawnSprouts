@@ -1,3 +1,5 @@
+import { collisionHalfSize } from '../../../../services/interiorNavService';
+import { Model } from '../../three/Model';
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
@@ -8,6 +10,19 @@ import { playHouseSound, type HouseSoundType } from '../../../../services/houseA
 
 const SOUND_COOLDOWN_MS = 420;
 let lastSoundAt = 0;
+
+const PROP_MODELS: Partial<Record<InteriorPropType, string>> = Object.fromEntries(
+  ['bed','sofa','chair','nightstand','cabinet','shelf','rug','doormat','cushion','painting','clock','plant','vase','teacup','book','basket','chest','teddy','slippers'].map((t) => [t, t === 'book' ? 'books' : t]).concat([['table','tea_table'],['plant-floor','plant'],['storage-box','storage_box'],['heart-note','heart_note']]),
+);
+
+function solidSize(type: InteriorPropType): [number, number, number] {
+  const hit = propHitSize(type);
+  const solid = collisionHalfSize(type);
+  if (!solid) return hit;
+  // the bed model is turned a quarter, so its width and depth swap
+  const [w, d] = [solid.halfW * 2, solid.halfD * 2];
+  return type === 'bed' ? [d, hit[1], w] : [w, hit[1], d];
+}
 
 function playPropSound(sound: HouseSoundType) {
   const now = Date.now();
@@ -265,6 +280,12 @@ export function CozyPropMesh({
       >
         <boxGeometry args={[hitW, hitH, hitD]} />
       </mesh>
+      {PROP_MODELS[prop.type] ? (
+        // drawn no wider than the space the character is kept out of
+        <group rotation-y={prop.type === 'bed' ? Math.PI / 2 : 0}>
+          <Model name={`furniture/${PROP_MODELS[prop.type]}`} fit={solidSize(prop.type)} />
+        </group>
+      ) : (
       <PropShape
         prop={prop}
         theme={theme}
@@ -278,6 +299,7 @@ export function CozyPropMesh({
         doorAjar={doorAjar}
         sittingOnBed={sittingOnBed}
       />
+      )}
     </group>
   );
 }

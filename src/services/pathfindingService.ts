@@ -66,6 +66,8 @@ function findPathOnGrid(
       if (!tile) continue;
       const cost = tileCost(tile, mode);
       if (cost === Infinity) continue;
+      // no squeezing diagonally past the corner of something solid
+      if (dc !== 0 && dr !== 0 && (tileCost(grid[current.row][nc], mode) === Infinity || tileCost(grid[nr][current.col], mode) === Infinity)) continue;
 
       const tentative = (gScore.get(key(current.col, current.row)) ?? Infinity) + cost * (dc !== 0 && dr !== 0 ? 1.414 : 1);
       const nk = key(nc, nr);

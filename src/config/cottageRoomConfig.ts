@@ -47,7 +47,7 @@ export const SMALL_COTTAGE: CottageRoomConfig = {
   sceneViewHeight: 4.2,
   sceneViewZoom: 1.02,
   navCellSize: 0.2,
-  agentRadius: 0.16,
+  agentRadius: 0.22,
 };
 
 /** Future house upgrades — not active yet */

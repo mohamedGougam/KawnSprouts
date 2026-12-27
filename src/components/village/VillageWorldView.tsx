@@ -5,17 +5,13 @@ import { useGameStore } from '../../app/store/gameStore';
 import {
   VILLAGE_HOUSES,
   VILLAGE_SHOP,
-  VILLAGE_GARDEN_CENTER,
   WORLD_OBJECTS,
   FRIEND_WAYPOINTS,
   WILDLIFE,
-  WORLD_REGIONS,
-  WORLD_SIZE,
   HOME_POSITION,
   PLAYER_SPROUT_ID,
   distanceBetween,
 } from '../../config/villageConfig';
-import { VillageGardenCenterBuilding } from './VillageGardenCenterBuilding';
 import { GardenCenterPanel } from '../garden/GardenCenterPanel';
 import { SECRET_DISCOVERIES } from '../../config/worldPropsConfig';
 import { WORLD_TREASURES } from '../../config/treasureConfig';
@@ -24,16 +20,15 @@ import { getCareNeed, getKawnDisplayAge } from '../../services/careNeedsService'
 import { buildAtmosphere } from '../../services/atmosphereService';
 import { getVisibleChunks, isInVisibleChunks } from '../../services/worldChunkService';
 import { createWildlifeStates, tickWildlife, type WildlifeState } from '../../services/wildlifeBehaviorService';
-import { depthZIndex, getTerrainGrid, worldToTile } from '../../services/worldNavService';
+import { getTerrainGrid, worldToTile } from '../../services/worldNavService';
 import { findLandPath } from '../../services/pathfindingService';
-import { VillageHouse } from './VillageHouse';
+import { Village3D } from './three/Village3D';
 import {
   HouseExperienceLayer,
   useHouseExperience,
 } from './house/HouseExperienceLayer';
 import { ShopExperienceLayer, useShopExperience } from './shop/ShopExperienceLayer';
 import { ShopInteriorView } from './shop/ShopInteriorView';
-import { VillageShopBuilding } from './shop/VillageShopBuilding';
 import {
   resolveHatAttachment,
   resolveHatDisplay,
@@ -41,26 +36,12 @@ import {
 } from '../../features/shop/services/cosmeticService';
 import { playShopSound } from '../../features/shop/services/shopAudioService';
 import { markHouseNearby, preloadNearbyHouses } from '../../services/housePreloadService';
-import { TreasureCollectible } from './TreasureCollectible';
-import { VillageSproutMarker } from './VillageSproutMarker';
-import { WorldObjectPin } from './WorldObjectPin';
 import { VillageSheet } from './VillageSheet';
-import { LandscapeDecor } from './LandscapeDecor';
-import { WildlifePin } from './WildlifePin';
 import { HeadMessageBubble } from './HeadMessageBubble';
 import { VillageThreadPanel } from './VillageThreadPanel';
-import { WorldEntityAnchor } from './WorldEntityAnchor';
-import { SecretTapZone } from './SecretTapZone';
-import { BoatEntity } from './BoatEntity';
-import { WorldSkyLayer } from './layers/WorldSkyLayer';
-import { WorldTerrainLayer } from './layers/WorldTerrainLayer';
-import { WaterLayer } from './layers/WaterLayer';
-import { ScatterPropsLayer } from './layers/ScatterPropsLayer';
-import { DepthTreeLayer } from './layers/DepthTreeLayer';
-import { AmbientLifeLayer } from './layers/AmbientLifeLayer';
 import type { Friend, VillageHouse as VillageHouseModel, VillageMessage, WildlifeAnimal, WorldObject, WorldPosition } from '../../models';
 import { getHeadBubble, getPublicShout, findDirectThreadId, getThreadMessages, getThreadPartnerName } from '../../services/villageChatService';
-import { PLAYER_MOTION_SCALE, WALK_SPEED_PX } from '../../config/worldConstants';
+import { WALK_SPEED_PX } from '../../config/worldConstants';
 import { useCozyCamera } from '../../hooks/useCozyCamera';
 import { usePlayerWalk } from '../../hooks/usePlayerWalk';
 import { useVillageAudio } from '../../hooks/useVillageAudio';
@@ -75,6 +56,9 @@ import {
   namedYourKawniee,
 } from '../../config/terminology';
 import { Bike, Droplets, Heart, Home, MapPin, ShoppingBag, Users } from 'lucide-react';
+
+const HAT_MODELS: Record<string, string> = { '👒': 'straw_hat', '🍄': 'mushroom_cap', '🌸': 'flower_crown', '🧢': 'nightcap', '🎩': 'chef_hat', '🦋': 'butterfly_hat', '👑': 'moon_crown', '🐸': 'frog_hat', '🥳': 'birthday_hat', '☁️': 'cloud_beret' };
+const ANIMAL_MODELS: Record<string, string> = { gazelle: 'gazelle', giraffe: 'giraffe', elephant: 'elephant', fish: 'fish', bunny: 'bunny', owl: 'owl', duck: 'duck', fox: 'fox', frog: 'frog', bird: 'sky_bird' };
 
 type SheetType = 'own' | 'other' | 'object' | 'wildlife' | null;
 
@@ -95,8 +79,6 @@ export function VillageWorldView() {
   const friends = useGameStore((s) => s.friends);
   const storedPosition = useGameStore((s) => s.villagePosition);
   const lastWateredAt = useGameStore((s) => s.lastWateredAt);
-  const discoveredWorldObjects = useGameStore((s) => s.discoveredWorldObjects);
-  const discoveredSecrets = useGameStore((s) => s.discoveredSecrets);
   const villageMessages = useGameStore((s) => s.villageMessages);
   const moveVillageSprout = useGameStore((s) => s.moveVillageSprout);
   const discoverWorldObject = useGameStore((s) => s.discoverWorldObject);
@@ -187,7 +169,7 @@ export function VillageWorldView() {
     createWildlifeStates(theme === 'night'),
   );
 
-  const { camera, screenToWorld, zoom, resetPan, consumeTapBlock, labelScale } = useCozyCamera(
+  const { camera, zoom } = useCozyCamera(
     displayPos,
     isMoving,
     viewportRef,
@@ -369,19 +351,10 @@ export function VillageWorldView() {
     return () => clearInterval(interval);
   }, []);
 
-  const handleMapPointer = useCallback(
-    (clientX: number, clientY: number, target: EventTarget | null) => {
-      if (outdoorsSuspended || consumeTapBlock()) return;
+  const handleGround = useCallback(
+    (snapped: WorldPosition) => {
+      if (outdoorsSuspended) return;
       unlockAudio();
-      if ((target as HTMLElement)?.closest('[data-world-entity]')) return;
-      const rect = viewportRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      resetPan();
-      const world = screenToWorld(clientX, clientY, rect);
-      const snapped = {
-        x: Math.round(Math.max(80, Math.min(WORLD_SIZE - 80, world.x))),
-        y: Math.round(Math.max(80, Math.min(WORLD_SIZE - 80, world.y))),
-      };
       if (equippedVehicle.mounted) {
         const tile = getTerrainGrid()[worldToTile(snapped).row]?.[worldToTile(snapped).col];
         if (tile === 'water') {
@@ -392,7 +365,7 @@ export function VillageWorldView() {
       }
       walkTo(snapped);
     },
-    [screenToWorld, walkTo, outdoorsSuspended, equippedVehicle.mounted, consumeTapBlock, resetPan],
+    [walkTo, outdoorsSuspended, equippedVehicle.mounted],
   );
 
   const handleHouseTap = useCallback(
@@ -455,7 +428,6 @@ export function VillageWorldView() {
     setTimeout(() => setSecretMsg(''), 3500);
   };
 
-  const worldTransform = `translate(${-camera.x * zoom}px, ${-camera.y * zoom}px) scale(${zoom})`;
 
   const wildlifeById = useMemo(() => Object.fromEntries(WILDLIFE.map((a) => [a.id, a])), []);
 
@@ -486,274 +458,69 @@ export function VillageWorldView() {
           pointerEvents: outdoorsSuspended ? 'none' : 'auto',
           transition: 'opacity 0.25s ease',
         }}
-        onClick={(e) => {
-          if (consumeTapBlock()) return;
-          handleMapPointer(e.clientX, e.clientY, e.target);
-        }}
         role="application"
         aria-label="Cozy explorable village world"
       >
-        <WorldSkyLayer
-          atmosphere={atmosphere}
-          camera={camera}
-          viewportW={viewportSize.w}
-          viewportH={viewportSize.h}
+        <Village3D
+          player={displayPos}
+          playerModel={`kawniees/${sprout.color}`}
+          playerScale={({ tinySeedling: 0.8, littleSprout: 0.9, bloomingSprout: 1, gardenFriend: 1.1, treehouseGuardian: 1.2 } as Record<string, number>)[sprout.growthStage] ?? 1}
+          hat={hatDisplay ? HAT_MODELS[hatDisplay] ?? null : null}
+          bike={equippedVehicle.mounted ? ['daisy', 'berry', 'forest', 'moonbeam', 'cloud_cruiser', 'friendship_tandem'].find((n) => equippedVehicle.vehicleId?.includes(n.split('_')[0]) || (n === 'friendship_tandem' && equippedVehicle.vehicleId?.includes('tandem'))) ?? 'daisy' : null}
+          boat={transportMode === 'boat'}
+          night={atmosphere.lanternsLit}
+          playerExtra={bubbleFor(PLAYER_SPROUT_ID) && <HeadMessageBubble message={bubbleFor(PLAYER_SPROUT_ID)} labelScale={1} tappable={false} />}
+          onGround={handleGround}
+          onHouse={(id) => { const h = VILLAGE_HOUSES.find((x) => x.id === id); if (h) handleHouseTap(h); }}
+          onShop={handleShopTap}
+          onGarden={() => { if (outdoorsSuspended) return; unlockAudio(); setShowGardenCenter(true); }}
+          onSecret={(id) => { const secret = SECRET_DISCOVERIES.find((x) => x.id === id); if (secret) handleSecret(secret); }}
+          onPlayer={() => setSheet('own')}
+          entities={[
+            ...WORLD_TREASURES.filter((t) => isTreasureAvailable(t.id, treasureCollection)).map((t) => ({
+              key: t.id,
+              model: `treasures/${String(t.type).includes('diamond') ? 'diamond' : String(t.type).includes('rock') ? 'gem_rock' : String(t.type).includes('jar') ? 'gold_jar' : 'gold_coin'}`,
+              position: t.position,
+              onTap: () => {
+                const result = collectTreasure(t.id);
+                if (!result.success) return;
+                if (soundEnabled) playTreasureSplash(t.type, true);
+                setCollectMsg(`+${t.amount} ${t.type === 'jar' || t.type === 'gold' ? '🪙' : '💎'}`);
+                setTimeout(() => setCollectMsg(''), 2200);
+              },
+            })),
+            ...WORLD_OBJECTS.map((obj) => ({
+              key: obj.id,
+              model: `world_objects/${obj.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+              position: obj.position,
+              onTap: () => {
+                if (soundEnabled) playObjectSound(obj.type, obj.position, displayPos);
+                setSelectedObject(obj);
+                setSheet('object');
+                discoverWorldObject(obj.id);
+              },
+            })),
+            ...wildlife.filter((w) => w.visible && wildlifeById[w.id]).map((w) => ({
+              key: w.id,
+              model: `animals/${ANIMAL_MODELS[w.id.split('-')[0]] ?? 'bunny'}`,
+              position: w.position,
+              label: wildlifeById[w.id].name,
+              onTap: () => { setSelectedWildlife(wildlifeById[w.id]); setSheet('wildlife'); },
+            })),
+            ...npcs.filter((n) => friendById[n.id]).map((n) => {
+              const friend = friendById[n.id];
+              const msg = bubbleFor(friend.id);
+              return {
+                key: n.id,
+                model: `kawniees/${friend.sproutColor}`,
+                position: n.position,
+                label: friend.sproutName,
+                extra: msg && <HeadMessageBubble message={msg} labelScale={1} tappable={msg.senderId !== player.id} hintReply={msg.kind === 'shout'} onTap={handleMessageTap} />,
+                onTap: () => { setSelectedFriend(friend); setSheet('other'); },
+              };
+            }),
+          ]}
         />
-
-        <AmbientLifeLayer
-          atmosphere={atmosphere}
-          camera={camera}
-          viewportW={viewportSize.w}
-          viewportH={viewportSize.h}
-        />
-
-        <div
-          className="absolute left-0 top-0 origin-top-left will-change-transform"
-          style={{ width: WORLD_SIZE, height: WORLD_SIZE, transform: worldTransform }}
-        >
-          <WorldTerrainLayer regions={WORLD_REGIONS} atmosphere={atmosphere} camera={camera} />
-          <LandscapeDecor />
-          <WaterLayer camera={camera} />
-          <ScatterPropsLayer layer="midground" camera={camera} />
-
-          {VILLAGE_HOUSES.filter((h) => inView(h.position)).map((house) => (
-            <div
-              key={house.id}
-              className="absolute"
-              style={{ left: house.position.x, top: house.position.y, zIndex: depthZIndex(house.position.y) }}
-            >
-              <button
-                type="button"
-                data-world-entity="true"
-                className="focus-ring"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleHouseTap(house);
-                }}
-                aria-label={`Enter ${house.label}`}
-              >
-                <VillageHouse house={house} isPlayer={house.ownerId === player.id} lanternsLit={atmosphere.lanternsLit} />
-              </button>
-            </div>
-          ))}
-
-          {inView(VILLAGE_SHOP.position) && (
-            <div
-              className="absolute"
-              style={{
-                left: VILLAGE_SHOP.position.x,
-                top: VILLAGE_SHOP.position.y,
-                zIndex: depthZIndex(VILLAGE_SHOP.position.y) + 5,
-              }}
-            >
-              <button
-                type="button"
-                data-world-entity="true"
-                data-shop-building="true"
-                className="focus-ring rounded-2xl p-3 transition hover:scale-105 active:scale-95"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleShopTap();
-                }}
-                aria-label={`Enter ${VILLAGE_SHOP.label} shop`}
-              >
-                <VillageShopBuilding lanternsLit={atmosphere.lanternsLit} />
-              </button>
-            </div>
-          )}
-
-          {inView(VILLAGE_GARDEN_CENTER.position) && (
-            <div
-              className="absolute"
-              style={{
-                left: VILLAGE_GARDEN_CENTER.position.x,
-                top: VILLAGE_GARDEN_CENTER.position.y,
-                zIndex: depthZIndex(VILLAGE_GARDEN_CENTER.position.y) + 5,
-              }}
-            >
-              <button
-                type="button"
-                data-world-entity="true"
-                className="focus-ring rounded-2xl p-2 transition hover:scale-105 active:scale-95"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (outdoorsSuspended) return;
-                  unlockAudio();
-                  setShowGardenCenter(true);
-                }}
-                aria-label={`Enter ${VILLAGE_GARDEN_CENTER.label}`}
-              >
-                <VillageGardenCenterBuilding lanternsLit={atmosphere.lanternsLit} />
-              </button>
-            </div>
-          )}
-
-          {WORLD_TREASURES.filter((t) => inView(t.position) && isTreasureAvailable(t.id, treasureCollection)).map(
-            (treasure) => (
-              <div
-                key={treasure.id}
-                className="absolute"
-                style={{ left: treasure.position.x, top: treasure.position.y, zIndex: depthZIndex(treasure.position.y) }}
-              >
-                <TreasureCollectible
-                  treasure={treasure}
-                  available
-                  onCollect={() => {
-                    const result = collectTreasure(treasure.id);
-                    if (result.success) {
-                      if (soundEnabled) {
-                        playTreasureSplash(treasure.type, true);
-                      }
-                      const icon =
-                        treasure.type === 'jar' || treasure.type === 'gold'
-                          ? '🪙'
-                          : '💎';
-                      const label =
-                        treasure.type === 'jar'
-                          ? 'from the jar'
-                          : treasure.type === 'gem-rock'
-                            ? 'from the gem rock'
-                            : '';
-                      setCollectMsg(`+${treasure.amount} ${icon} ${label}`.trim());
-                      setTimeout(() => setCollectMsg(''), 2200);
-                    }
-                  }}
-                />
-              </div>
-            ),
-          )}
-
-          {WORLD_OBJECTS.filter((o) => inView(o.position)).map((obj) => (
-            <div key={obj.id} style={{ zIndex: depthZIndex(obj.position.y) }}>
-              <WorldObjectPin
-                object={obj}
-                discovered={discoveredWorldObjects.includes(obj.id)}
-                onTap={() => {
-                  if (soundEnabled) playObjectSound(obj.type, obj.position, displayPos);
-                  setSelectedObject(obj);
-                  setSheet('object');
-                  discoverWorldObject(obj.id);
-                }}
-              />
-            </div>
-          ))}
-
-          {wildlife
-            .filter((w) => w.visible && inView(w.position))
-            .map((w) => {
-              const animal = wildlifeById[w.id];
-              if (!animal) return null;
-              return (
-                <div key={w.id} style={{ zIndex: depthZIndex(w.position.y) }}>
-                  <WildlifePin
-                    animal={{ ...animal, position: w.position, activity: w.behavior }}
-                    headMessage={bubbleFor(animal.id)}
-                    onMessageTap={handleMessageTap}
-                    labelScale={labelScale}
-                    soundEnabled={soundEnabled}
-                    listenerPos={displayPos}
-                    viewerId={player.id}
-                    onTap={() => {
-                      setSelectedWildlife(animal);
-                      setSheet('wildlife');
-                    }}
-                  />
-                </div>
-              );
-            })}
-
-          {npcs
-            .filter((npc) => inView(npc.position))
-            .map((npc) => {
-              const friend = friendById[npc.id];
-              if (!friend) return null;
-              const headMsg = bubbleFor(friend.id);
-              return (
-                <motion.div
-                  key={npc.id}
-                  className="absolute"
-                  style={{ zIndex: depthZIndex(npc.position.y) }}
-                  animate={{ left: npc.position.x, top: npc.position.y }}
-                  transition={{ duration: 4, ease: 'easeInOut' }}
-                  data-world-entity="true"
-                >
-                  <WorldEntityAnchor>
-                    <HeadMessageBubble
-                      message={headMsg}
-                      labelScale={labelScale}
-                      tappable={!!headMsg && headMsg.senderId !== player.id}
-                      hintReply={!!headMsg && headMsg.kind === 'shout'}
-                      onTap={handleMessageTap}
-                    />
-                    <VillageSproutMarker
-                      color={friend.sproutColor}
-                      name={friend.sproutName}
-                      position={{ x: 0, y: 0 }}
-                      embedded
-                      labelScale={labelScale}
-                      onTapSound={() => soundEnabled && playWorldSound('blob', npc.position, displayPos)}
-                      onTap={() => {
-                        setSelectedFriend(friend);
-                        setSheet('other');
-                      }}
-                    />
-                  </WorldEntityAnchor>
-                </motion.div>
-              );
-            })}
-
-          {SECRET_DISCOVERIES.filter((s) => inView(s.position)).map((secret) => (
-            <SecretTapZone
-              key={secret.id}
-              secret={secret}
-              discovered={discoveredSecrets.includes(secret.id)}
-              onDiscover={handleSecret}
-            />
-          ))}
-
-          <DepthTreeLayer playerY={displayPos.y} />
-
-          {transportMode === 'boat' && <BoatEntity position={displayPos} />}
-
-          {transportMode !== 'boat' && (
-            <div
-              className="absolute"
-              style={{ left: displayPos.x, top: displayPos.y, zIndex: depthZIndex(displayPos.y) + 10 }}
-              data-world-entity="true"
-            >
-              <WorldEntityAnchor>
-                <HeadMessageBubble
-                  message={bubbleFor(PLAYER_SPROUT_ID)}
-                  labelScale={labelScale}
-                  tappable={false}
-                />
-                <VillageSproutMarker
-                  color={sprout.color}
-                  emotion={careNeed.emotion}
-                  name={sprout.name}
-                  isPlayer
-                  position={{ x: 0, y: 0 }}
-                  embedded
-                  labelScale={labelScale}
-                  hatOverlay={hatDisplay}
-                  hatOffset={
-                    hatAttach
-                      ? { offsetX: hatAttach.offsetX, offsetY: hatAttach.offsetY, scale: hatAttach.scale }
-                      : null
-                  }
-                  showBicycle={equippedVehicle.mounted}
-                  bicycleVariant={equippedVehicle.vehicleId}
-                  animate={!isMoving}
-                  motionScale={isMoving ? PLAYER_MOTION_SCALE : 1}
-                  onTapSound={() => soundEnabled && playWorldSound('blob', displayPos, displayPos)}
-                  onTap={() => setSheet('own')}
-                />
-              </WorldEntityAnchor>
-            </div>
-          )}
-
-          <ScatterPropsLayer layer="foreground" camera={camera} />
-        </div>
 
         {secretMsg && (
           <div className="pointer-events-none absolute bottom-28 left-1/2 z-50 w-[90%] max-w-sm -translate-x-1/2 rounded-2xl bg-white/95 px-4 py-3 text-center text-sm font-medium text-gray-800 shadow-xl">

@@ -1,3 +1,4 @@
+import { StyleSwitch, usePixelCanvas } from '../../three/pixelStyle';
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
@@ -43,7 +44,7 @@ import {
   INTERIOR_SHADOW_RADIUS,
 } from './roomConstants';
 import { playHouseSound } from '../../../../services/houseAudioService';
-import { VillageSproutMarker } from '../../VillageSproutMarker';
+import { Kawniee } from '../../three/Kawniee';
 import {
   describePlayOutcome,
   InteriorPlayLayer,
@@ -249,14 +250,15 @@ function ContactShadow() {
   );
 }
 
+const INDOOR_HATS: Record<string, string> = { '👒': 'straw_hat', '🍄': 'mushroom_cap', '🌸': 'flower_crown', '🧢': 'nightcap', '🎩': 'chef_hat', '🦋': 'butterfly_hat', '👑': 'moon_crown', '🐸': 'frog_hat', '🥳': 'birthday_hat', '☁️': 'cloud_beret' };
+
+
 function PlayerCharacter({
   color,
   name,
   positionRef,
   movingRef,
   hatOverlay,
-  hatOffset,
-  emotion = 'happy',
   hideName,
   showDebug,
 }: {
@@ -272,7 +274,6 @@ function PlayerCharacter({
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const [labelOpacity, setLabelOpacity] = useState(1);
-  const [isMoving, setIsMoving] = useState(false);
 
   useFrame(() => {
     if (groupRef.current) {
@@ -281,10 +282,8 @@ function PlayerCharacter({
       groupRef.current.position.y =
         positionRef.current.y + (movingRef.current ? Math.sin(Date.now() * 0.012) * 0.02 : 0);
     }
-    const moving = movingRef.current;
-    setIsMoving((prev) => (prev === moving ? prev : moving));
     setLabelOpacity((prev) => {
-      const next = moving ? Math.max(0.2, prev - 0.08) : Math.min(1, prev + 0.06);
+      const next = movingRef.current ? Math.max(0.2, prev - 0.08) : Math.min(1, prev + 0.06);
       return Math.abs(next - prev) < 0.01 ? prev : next;
     });
   });
@@ -298,6 +297,9 @@ function PlayerCharacter({
           <meshBasicMaterial color="#22d3ee" transparent opacity={0.7} depthWrite={false} />
         </mesh>
       )}
+      <group scale={0.5}>
+        <Kawniee color={color} hat={hatOverlay ? INDOOR_HATS[hatOverlay] : null} />
+      </group>
       <Html
         center
         position={[0, INTERIOR_CHARACTER_HEIGHT, 0]}
@@ -316,23 +318,6 @@ function PlayerCharacter({
               {name}
             </span>
           )}
-          <VillageSproutMarker
-            color={color}
-            name={name}
-            isPlayer
-            emotion={emotion}
-            position={{ x: 0, y: 0 }}
-            onTap={() => undefined}
-            embedded
-            animate={isMoving || emotion === 'excited'}
-            labelScale={0.28}
-            interiorScale={INTERIOR_MARKER_SCALE * 0.95}
-            hatOverlay={hatOverlay}
-            hatOffset={hatOffset}
-            compactLabel
-            labelOpacity={1}
-            showLabel={false}
-          />
           {showDebug && (
             <span className="mt-0.5 block text-[8px] text-cyan-700">
               z {positionRef.current.z.toFixed(2)}
@@ -995,17 +980,24 @@ export function CozyHouseCanvas(props: CozyHouseSceneProps) {
     return Math.min(INTERIOR_DPR_MAX, Math.max(INTERIOR_DPR_MIN, window.devicePixelRatio));
   }, []);
 
+  const look = usePixelCanvas();
   return (
+    <div className="relative h-full w-full">
     <Canvas
+      key={look.style}
       orthographic
       shadows
-      dpr={dpr}
-      gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-      style={{ width: '100%', height: '100%', touchAction: 'none' }}
+      dpr={look.pixel ? look.dpr : dpr}
+      gl={{ antialias: !look.pixel, alpha: true, powerPreference: 'high-performance' }}
+      style={{ width: '100%', height: '100%', touchAction: 'none', ...look.css }}
     >
       <color attach="background" args={['#e8f4f0']} />
       <fog attach="fog" args={['#e8f4f0', 16, 36]} />
       <SceneContent {...props} />
     </Canvas>
+      <div className="pointer-events-none absolute inset-x-0 bottom-10 z-30 flex justify-center">
+        <StyleSwitch />
+      </div>
+    </div>
   );
 }

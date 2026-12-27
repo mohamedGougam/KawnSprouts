@@ -1,5 +1,6 @@
 import { TILE_SIZE, WORLD_SIZE } from '../config/worldConstants';
-import { VILLAGE_HOUSES, WORLD_OBJECTS, WORLD_REGIONS } from '../config/villageConfig';
+import { WORLD_REGIONS } from '../config/villageConfig';
+import { getObstacles } from './obstacles';
 import type { WorldPosition } from '../models';
 
 export type TerrainTile = 'land' | 'water' | 'bridge' | 'blocked';
@@ -35,14 +36,7 @@ function isWaterRegion(px: number, py: number): boolean {
 }
 
 function isBlocked(px: number, py: number): boolean {
-  for (const house of VILLAGE_HOUSES) {
-    if (Math.hypot(px - house.position.x, py - house.position.y) < 70) return true;
-  }
-  for (const obj of WORLD_OBJECTS) {
-    if (obj.type === 'tree' && Math.hypot(px - obj.position.x, py - obj.position.y) < 45) return true;
-    if (obj.type === 'rock' && Math.hypot(px - obj.position.x, py - obj.position.y) < 35) return true;
-  }
-  return false;
+  return getObstacles().some((o) => Math.abs(px - o.x) < o.halfW && Math.abs(py - o.y) < o.halfD);
 }
 
 export function buildTerrainGrid(): TerrainTile[][] {
